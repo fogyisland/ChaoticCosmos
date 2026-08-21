@@ -11,7 +11,7 @@ export function haloPosition(cfg, t) {
   const T = period;
   const tau = (2 * Math.PI * t) / T + phase;
   const y = A * Math.sin(tau);
-  const x = A * 0.3 * Math.cos(tau);
+  const x = A * 0.3 * Math.sin(tau);
   const z = A * zRatio * Math.sin(tau + phase);
   return [x, y, z];
 }
