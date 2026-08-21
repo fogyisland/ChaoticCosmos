@@ -8,7 +8,7 @@
 
 1. **三体混沌系统** — RK4 解万有引力 + Lorenz 吸引子 + Glow 拖尾
 2. **太阳系 8 大行星** — Keplerian 轨道 + 3D 剖面切割 (Clipping Plane)
-3. **好奇号着陆** — "恐怖 7 分钟"状态机 + Sky Crane 轨迹
+3. **天问着陆·祝融巡视** — "恐怖 7 分钟"状态机 + Sky Crane 轨迹
 4. **鹊桥号中继** — L2 Halo 轨道 + UV 脉冲光束
 
 针对**小红书小工具容器**做了沙箱合规（HTML/CSS/JS 单页直接发布，无 eval / Worker / WebAssembly）。
@@ -39,9 +39,9 @@ scripts/
 
 - [x] 骨架（Vite + React + Tailwind + Three.js）上线
 - [x] 首页占位渲染
-- [ ] 三体混沌模块
-- [ ] 太阳系模块
-- [ ] 好奇号着陆模块
-- [ ] 鹊桥中继模块
+- [x] 三体混沌模块
+- [x] 太阳系模块
+- [x] 天问着陆·祝融巡视模块
+- [x] 鹊桥中继模块
 
 详细规划见 `docs/superpowers/`。
