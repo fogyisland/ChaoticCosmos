@@ -1,12 +1,13 @@
 // vibecomos/src/modules/QueqiaoRelay/render.js
 import * as THREE from 'three';
 import { createSceneHost } from '../_shared/sceneHost.js';
+import { attachOrbitControls } from '../_shared/orbitControls.js';
 import { haloPosition } from '../../utils/haloOrbit.js';
 
 export function createQueqiaoRenderer(el) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#08080c');
-  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 500);
   camera.position.set(2.5, 2, 5);
   camera.lookAt(0, 0, 0);
 
@@ -22,6 +23,23 @@ export function createQueqiaoRenderer(el) {
     new THREE.MeshStandardMaterial({ color: 0x3399ff, roughness: 0.4 }),
   );
   scene.add(earth);
+
+  // Moon orbit ring (visualize moon's path around earth)
+  const moonOrbit = new THREE.Mesh(
+    new THREE.RingGeometry(1.92, 2.0, 96),
+    new THREE.MeshBasicMaterial({ color: 0xb0b0c0, side: THREE.DoubleSide, transparent: true, opacity: 0.3 }),
+  );
+  moonOrbit.rotation.x = -Math.PI / 2;
+  scene.add(moonOrbit);
+
+  // Celestial sphere wireframe (3D scene reference)
+  const celestialSphere = new THREE.Mesh(
+    new THREE.SphereGeometry(4, 24, 16),
+    new THREE.MeshBasicMaterial({ color: 0x3344aa, wireframe: true, transparent: true, opacity: 0.12 }),
+  );
+  scene.add(celestialSphere);
+
+  const { controls, setZoom } = attachOrbitControls(camera, host.renderer, [0, 0, 0]);
 
   // Moon
   const moon = new THREE.Mesh(
@@ -89,15 +107,19 @@ export function createQueqiaoRenderer(el) {
     queqiao.position.set(1 + q[0], q[1], q[2]);
     earthBeam.update();
     moonBeam.update();
+    controls.update();
     host.renderer.render(scene, camera);
   }
 
   function dispose() {
     host.dispose();
     [earth, moon, queqiao, lander].forEach((m) => { m.geometry.dispose(); m.material.dispose(); });
+    moonOrbit.geometry.dispose(); moonOrbit.material.dispose();
+    celestialSphere.geometry.dispose(); celestialSphere.material.dispose();
     earthBeam.dispose();
     moonBeam.dispose();
+    controls.dispose();
   }
 
-  return { render, dispose };
+  return { render, setZoom, dispose };
 }

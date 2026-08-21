@@ -1,6 +1,7 @@
 // vibecomos/src/modules/ThreeBody/render.js
 import * as THREE from 'three';
 import { createSceneHost } from '../_shared/sceneHost.js';
+import { attachOrbitControls } from '../_shared/orbitControls.js';
 
 const TRAIL_POINTS = 120000;
 const BODIES = 3;
@@ -8,17 +9,31 @@ const BODIES = 3;
 export function createThreeBodyRenderer(hostEl) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#0b0b10');
-  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
-  camera.position.set(0, 1.5, 4);
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 500);
+  camera.position.set(0, 2, 8);
 
   const host = createSceneHost(hostEl, scene, camera, () => {});
+
+  // 3D reference sphere (faint wireframe) for depth perception
+  const refSphere = new THREE.Mesh(
+    new THREE.SphereGeometry(4, 24, 16),
+    new THREE.MeshBasicMaterial({
+      color: 0x3344aa,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.18,
+    }),
+  );
+  scene.add(refSphere);
+
+  const { controls, setZoom } = attachOrbitControls(camera, host.renderer, [0, 0, 0]);
 
   // 3 body spheres
   const bodyColors = [0xff2442, 0xff5b7c, 0xaef0ff];
   const bodyMeshes = [];
   for (let i = 0; i < BODIES; i++) {
     const m = new THREE.Mesh(
-      new THREE.SphereGeometry(0.06, 24, 24),
+      new THREE.SphereGeometry(0.08, 24, 24),
       new THREE.MeshBasicMaterial({ color: bodyColors[i] }),
     );
     scene.add(m);
@@ -83,6 +98,7 @@ export function createThreeBodyRenderer(hostEl) {
   }
 
   function render() {
+    controls.update();
     host.renderer.render(scene, camera);
   }
 
@@ -94,7 +110,10 @@ export function createThreeBodyRenderer(hostEl) {
       m.geometry.dispose();
       m.material.dispose();
     });
+    refSphere.geometry.dispose();
+    refSphere.material.dispose();
+    controls.dispose();
   }
 
-  return { render, pushTrails, setBodies, reset, setSpeed, dispose };
+  return { render, pushTrails, setBodies, reset, setSpeed, setZoom, dispose };
 }

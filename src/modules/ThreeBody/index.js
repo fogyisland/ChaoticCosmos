@@ -39,6 +39,7 @@ export function createThreeBody(el) {
   return {
     update(next) { params = { ...params, ...next }; },
     setSpeed(v) { speed = v; },
+    setZoom(v) { r.setZoom(v); },
     pause() { running = false; },
     resume() { running = true; last = performance.now(); },
     reset() { state = initialState(); r.reset(); },

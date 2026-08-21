@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { createSceneHost } from '../_shared/sceneHost.js';
+import { attachOrbitControls } from '../_shared/orbitControls.js';
 
 const LAND = [1.95, 0, 0];
+const MARS_R = 3;
+const MARS_CENTER = [LAND[0] - MARS_R, 0, 0];
 const GOLD = 0xffd47a;
 const RED = 0xff2442;
 
@@ -28,7 +31,7 @@ function makeNoiseTexture(size = 128) {
 export function createTianwenRenderer(el) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#1a0a08');
-  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 500);
   camera.position.set(-3, 4, 5);
   camera.lookAt(LAND[0], 0.4, 0);
   const host = createSceneHost(el, scene, camera, () => {});
@@ -39,17 +42,26 @@ export function createTianwenRenderer(el) {
   sun.position.set(5, 6, 4);
   scene.add(sun);
 
-  // 火星地表（带程序化噪声纹理）
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(40, 40, 80, 80),
+  // 火星（球体）—— 中心偏移使 LAND 点位于球面 (LAND[0] = center.x + R)
+  const mars = new THREE.Mesh(
+    new THREE.SphereGeometry(MARS_R, 64, 48),
     new THREE.MeshStandardMaterial({
       map: makeNoiseTexture(128),
       color: 0xc66a3a,
       roughness: 0.95,
     }),
   );
-  ground.rotation.x = -Math.PI / 2;
-  scene.add(ground);
+  mars.position.set(MARS_CENTER[0], MARS_CENTER[1], MARS_CENTER[2]);
+  scene.add(mars);
+
+  // 天体外壳（淡蓝 wireframe，3D 空间感）
+  const celestialSphere = new THREE.Mesh(
+    new THREE.SphereGeometry(7, 24, 16),
+    new THREE.MeshBasicMaterial({ color: 0x3344aa, wireframe: true, transparent: true, opacity: 0.12 }),
+  );
+  scene.add(celestialSphere);
+
+  const { controls, setZoom } = attachOrbitControls(camera, host.renderer, [LAND[0], 0.4, 0]);
 
   // 落点标记（蓝绿色十字 —— 真实使命的"乌托邦平原 109.9°E 25.1°N"）
   const marker = new THREE.Mesh(
@@ -153,6 +165,7 @@ export function createTianwenRenderer(el) {
     } else {
       retroFlame.material.opacity = Math.max(0, retroFlame.material.opacity - 0.06);
     }
+    controls.update();
     host.renderer.render(scene, camera);
   }
 
@@ -185,12 +198,14 @@ export function createTianwenRenderer(el) {
     } else {
       radar.visible = false;
     }
+    controls.update();
     host.renderer.render(scene, camera);
   }
 
   function dispose() {
     host.dispose();
-    ground.geometry.dispose(); ground.material.dispose();
+    mars.geometry.dispose(); mars.material.dispose();
+    celestialSphere.geometry.dispose(); celestialSphere.material.dispose();
     heat.geometry.dispose(); heat.material.dispose();
     retroFlame.geometry.dispose(); retroFlame.material.dispose();
     vehicle.geometry.dispose(); vehicle.material.dispose();
@@ -198,7 +213,8 @@ export function createTianwenRenderer(el) {
     radarTrail.geometry.dispose(); radarTrail.material.dispose();
     rover.geometry.dispose(); rover.material.dispose();
     landerBody.geometry.dispose(); landerBody.material.dispose();
+    controls.dispose();
   }
 
-  return { render, renderRover, dispose };
+  return { render, renderRover, setZoom, dispose };
 }

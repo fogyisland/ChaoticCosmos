@@ -18,6 +18,7 @@ export function createSolarSystem(el) {
   return {
     setSpeed(v) { speed = v; },
     setCutDepth(d) { r.setCutDepth(d); },
+    setZoom(v) { r.setZoom(v); },
     dispose() { cancelAnimationFrame(raf); r.dispose(); },
   };
 }

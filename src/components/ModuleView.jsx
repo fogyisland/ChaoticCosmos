@@ -10,8 +10,9 @@ const loaders = {
         G: { min: 0.1, max: 5, step: 0.05, label: '引力常数 G' },
         sigma: { min: 0, max: 5, step: 0.05, label: '混沌扰动 σ' },
         speed: { min: 0, max: 4, step: 0.05, label: '时间速率' },
+        zoom: { min: 0.3, max: 5, step: 0.1, label: '视图缩放' },
       },
-      initial: { G: 1, sigma: 0, speed: 1 },
+      initial: { G: 1, sigma: 0, speed: 1, zoom: 1 },
       factory: m.createThreeBody,
     };
   },
@@ -21,24 +22,31 @@ const loaders = {
       schema: {
         speed: { min: 0, max: 20, step: 0.1, label: '时间倍率' },
         cutDepth: { min: -2, max: 2, step: 0.01, label: '剖切位置' },
+        zoom: { min: 0.3, max: 4, step: 0.1, label: '视图缩放' },
       },
-      initial: { speed: 1, cutDepth: 0.5 },
+      initial: { speed: 1, cutDepth: 0.5, zoom: 1 },
       factory: m.createSolarSystem,
     };
   },
   async mars() {
     const m = await import('../modules/TianwenZhurong/index.js');
     return {
-      schema: { speed: { min: 0.2, max: 5, step: 0.1, label: '时间倍率' } },
-      initial: { speed: 1 },
+      schema: {
+        speed: { min: 0.2, max: 5, step: 0.1, label: '时间倍率' },
+        zoom: { min: 0.3, max: 4, step: 0.1, label: '视图缩放' },
+      },
+      initial: { speed: 1, zoom: 1 },
       factory: m.createTianwenZhurong,
     };
   },
   async queqiao() {
     const m = await import('../modules/QueqiaoRelay/index.js');
     return {
-      schema: { speed: { min: 0, max: 4, step: 0.05, label: '时间速率' } },
-      initial: { speed: 1 },
+      schema: {
+        speed: { min: 0, max: 4, step: 0.05, label: '时间速率' },
+        zoom: { min: 0.3, max: 4, step: 0.1, label: '视图缩放' },
+      },
+      initial: { speed: 1, zoom: 1 },
       factory: m.createQueqiaoRelay,
     };
   },
@@ -96,6 +104,7 @@ export default function ModuleView({ moduleId }) {
             if (!ctrlRef.current) return;
             if (k === 'speed') ctrlRef.current.setSpeed?.(v);
             else if (k === 'cutDepth') ctrlRef.current.setCutDepth?.(v);
+            else if (k === 'zoom') ctrlRef.current.setZoom?.(v);
             else ctrlRef.current.update?.({ [k]: v });
           }}
         />

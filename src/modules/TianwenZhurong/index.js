@@ -29,6 +29,7 @@ export function createTianwenZhurong(el) {
   raf = requestAnimationFrame(frame);
   return {
     setSpeed(v) { speed = v; },
+    setZoom(v) { r.setZoom(v); },
     dispose() { cancelAnimationFrame(raf); r.dispose(); },
   };
 }
