@@ -2,17 +2,17 @@
 import { rk4Step } from '../../utils/rk4.js';
 
 export function initialState() {
-  // P型相对初始：边长 1 等边，质量同
+  // P型相对初始：边长 1 等边，质量同，含 Z 偏移以打破平面对称
   const s = new Float64Array(18);
-  s[0] = 1; s[1] = 0; s[2] = 0;
-  s[3] = -0.5; s[4] = Math.sqrt(3)/2; s[5] = 0;
-  s[6] = -0.5; s[7] = -Math.sqrt(3)/2; s[8] = 0;
+  s[0] = 1;           s[1] = 0;                     s[2] = 0.08;
+  s[3] = -0.5;        s[4] = Math.sqrt(3)/2;        s[5] = -0.05;
+  s[6] = -0.5;        s[7] = -Math.sqrt(3)/2;       s[8] = 0.12;
   // velocities give a roughly stable orbit with omega = sqrt(G*M_total)
   const M = 3;
   const w = Math.sqrt(M);
-  s[9] = 0; s[10] = 0.5; s[11] = 0;
-  s[12] = -Math.sqrt(3)/2; s[13] = -0.25; s[14] = 0;
-  s[15] = Math.sqrt(3)/2; s[16] = -0.25; s[17] = 0;
+  s[9] = 0;                s[10] = 0.5;                  s[11] = 0.04;
+  s[12] = -Math.sqrt(3)/2;  s[13] = -0.25;                s[14] = -0.03;
+  s[15] = Math.sqrt(3)/2;   s[16] = -0.25;                s[17] = 0.06;
   return s;
 }
 
@@ -50,6 +50,7 @@ export function makeDerivs(params) {
         const t = (state[0] + state[3] + state[6]) * 0.1;
         ax += sigma * Math.sin(t + i) * 0.01;
         ay += sigma * Math.cos(t + i * 1.3) * 0.01;
+        az += sigma * Math.sin(t * 1.3 + i * 0.7) * 0.01;
       }
       d[9 + i*3 + 0] = ax;
       d[9 + i*3 + 1] = ay;

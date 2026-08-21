@@ -10,34 +10,60 @@ export function createThreeBodyRenderer(hostEl) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#0b0b10');
   const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 500);
-  camera.position.set(0, 2, 8);
+  camera.position.set(0, 4, 9);
 
   const host = createSceneHost(hostEl, scene, camera, () => {});
 
+  // Lights so MeshStandardMaterial reads as 3D in the dim background
+  scene.add(new THREE.AmbientLight(0xffffff, 0.4));
+  const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+  dirLight.position.set(5, 8, 5);
+  scene.add(dirLight);
+
   // 3D reference sphere (faint wireframe) for depth perception
   const refSphere = new THREE.Mesh(
-    new THREE.SphereGeometry(4, 24, 16),
+    new THREE.SphereGeometry(6, 24, 16),
     new THREE.MeshBasicMaterial({
       color: 0x3344aa,
       wireframe: true,
       transparent: true,
-      opacity: 0.18,
+      opacity: 0.14,
     }),
   );
   scene.add(refSphere);
 
   const { controls, setZoom } = attachOrbitControls(camera, host.renderer, [0, 0, 0]);
 
-  // 3 body spheres
+  // 3 body spheres — bigger, shaded, with additive halo
   const bodyColors = [0xff2442, 0xff5b7c, 0xaef0ff];
   const bodyMeshes = [];
+  const haloMeshes = [];
   for (let i = 0; i < BODIES; i++) {
     const m = new THREE.Mesh(
-      new THREE.SphereGeometry(0.08, 24, 24),
-      new THREE.MeshBasicMaterial({ color: bodyColors[i] }),
+      new THREE.SphereGeometry(0.18, 24, 24),
+      new THREE.MeshStandardMaterial({
+        color: bodyColors[i],
+        emissive: bodyColors[i],
+        emissiveIntensity: 0.4,
+        roughness: 0.35,
+        metalness: 0.1,
+      }),
     );
     scene.add(m);
     bodyMeshes.push(m);
+
+    const halo = new THREE.Mesh(
+      new THREE.SphereGeometry(0.24, 24, 24),
+      new THREE.MeshBasicMaterial({
+        color: bodyColors[i],
+        transparent: true,
+        opacity: 0.18,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    scene.add(halo);
+    haloMeshes.push(halo);
   }
 
   // Trail ring buffer (TRAIL_POINTS points). Attributes per body.
@@ -84,6 +110,7 @@ export function createThreeBodyRenderer(hostEl) {
   function setBodies(bodies) {
     for (let i = 0; i < BODIES; i++) {
       bodyMeshes[i].position.set(bodies[i][0], bodies[i][1], bodies[i][2]);
+      haloMeshes[i].position.set(bodies[i][0], bodies[i][1], bodies[i][2]);
     }
   }
 
@@ -109,6 +136,10 @@ export function createThreeBodyRenderer(hostEl) {
     bodyMeshes.forEach((m) => {
       m.geometry.dispose();
       m.material.dispose();
+    });
+    haloMeshes.forEach((h) => {
+      h.geometry.dispose();
+      h.material.dispose();
     });
     refSphere.geometry.dispose();
     refSphere.material.dispose();
