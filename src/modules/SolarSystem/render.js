@@ -1,0 +1,64 @@
+// vibecomos/src/modules/SolarSystem/render.js
+import * as THREE from 'three';
+import { createSceneHost } from '../_shared/sceneHost.js';
+import { PLANETS } from './orbits.js';
+
+export function createSolarSystemRenderer(el) {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#0b0b10');
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+  camera.position.set(0, 4, 11);
+  const host = createSceneHost(el, scene, camera, () => {});
+
+  const light = new THREE.PointLight(0xffffff, 2, 100);
+  scene.add(light);
+  scene.add(new THREE.AmbientLight(0x404060, 0.5));
+
+  const sun = new THREE.Mesh(
+    new THREE.SphereGeometry(0.4, 32, 32),
+    new THREE.MeshBasicMaterial({ color: 0xffe080 }),
+  );
+  scene.add(sun);
+
+  // global clipping plane (local property)
+  const plane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0.5);
+  const meshes = PLANETS.map((p) => {
+    const m = new THREE.Mesh(
+      new THREE.SphereGeometry(p.radius, 24, 24),
+      new THREE.MeshStandardMaterial({
+        color: p.color,
+        roughness: 0.4,
+        metalness: 0.05,
+        clippingPlanes: [plane],
+      }),
+    );
+    scene.add(m);
+    return m;
+  });
+
+  host.renderer.localClippingEnabled = true;
+
+  let cutDepth = 0.5;
+  function setCutDepth(d) {
+    cutDepth = d;
+    plane.constant = d;
+  }
+
+  function render(positions) {
+    for (let i = 0; i < PLANETS.length; i++) {
+      const p = positions[i].pos;
+      meshes[i].position.set(p[0], p[1], p[2]);
+    }
+    host.renderer.render(scene, camera);
+  }
+  function dispose() {
+    host.dispose();
+    meshes.forEach((m) => {
+      m.geometry.dispose();
+      m.material.dispose();
+    });
+    sun.geometry.dispose();
+    sun.material.dispose();
+  }
+  return { render, setCutDepth, dispose };
+}
