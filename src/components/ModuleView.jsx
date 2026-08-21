@@ -48,6 +48,13 @@ export default function ModuleView({ moduleId }) {
   const mountRef = useRef(null);
   const [meta, setMeta] = useState(null);
   const ctrlRef = useRef(null);
+  const [show, setShow] = useState(false);
+
+  useEffect(() => {
+    setShow(false);
+    const id = requestAnimationFrame(() => setShow(true));
+    return () => cancelAnimationFrame(id);
+  }, [moduleId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -74,7 +81,13 @@ export default function ModuleView({ moduleId }) {
 
   return (
     <div className="relative w-full h-full">
-      <div ref={mountRef} className="absolute inset-0" />
+      <div
+        ref={mountRef}
+        className={
+          'absolute inset-0 transition-opacity duration-500 ' +
+          (show ? 'opacity-100' : 'opacity-0')
+        }
+      />
       {meta && (
         <ParamPanel
           schema={meta.schema}
