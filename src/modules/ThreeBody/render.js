@@ -34,7 +34,20 @@ export function createThreeBodyRenderer(hostEl) {
 
   const { controls, setZoom } = attachOrbitControls(camera, host.renderer, [0, 0, 0]);
 
-  // 3 body spheres — bigger, shaded, with additive halo
+  // Host planet — golden-yellow, larger than the light bodies, with subtle emissive glow
+  const planetMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(0.55, 32, 32),
+    new THREE.MeshStandardMaterial({
+      color: 0xffd47a,
+      emissive: 0xff8844,
+      emissiveIntensity: 0.3,
+      roughness: 0.4,
+      metalness: 0.05,
+    }),
+  );
+  scene.add(planetMesh);
+
+  // 3 chaotic body spheres — bigger, shaded, with additive halo
   const bodyColors = [0xff2442, 0xff5b7c, 0xaef0ff];
   const bodyMeshes = [];
   const haloMeshes = [];
@@ -92,11 +105,36 @@ export function createThreeBodyRenderer(hostEl) {
   const trailPoints = new THREE.Points(trailGeo, trailMat);
   scene.add(trailPoints);
 
+  // Teaching annotation overlay (bottom-left, glass panel)
+  const annotation = document.createElement('div');
+  annotation.style.cssText = `
+    position: absolute;
+    left: 12px;
+    bottom: 12px;
+    padding: 10px 14px;
+    background: rgba(20,20,26,0.6);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    color: #e7e7ea;
+    font: 12px/1.45 -apple-system, system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+    border-radius: 10px;
+    border: 1px solid rgba(255,255,255,0.08);
+    pointer-events: none;
+    max-width: 260px;
+    z-index: 5;
+  `;
+  annotation.innerHTML = `
+    <div style="font-weight:600;color:#ff5b7c;margin-bottom:4px">三体混沌 · 含中心行星</div>
+    <div>1 颗重行星（M=${8}）在中心，3 颗等质量轻天体在引力下相互作用。</div>
+    <div style="margin-top:4px;opacity:0.7">调整 G 与 σ 可见明显混沌；行星会因三体反冲而轻微晃动。</div>
+  `;
+  hostEl.appendChild(annotation);
+
   let writeIdx = 0;
   let speed = 1;
 
   function pushTrails(bodies) {
-    // bodies: array of 3 [x,y,z]
+    // bodies: array of 3 [x,y,z] — only the light bodies get trails
     for (let b = 0; b < BODIES; b++) {
       const off = (b * TRAIL_POINTS + writeIdx) * 3;
       positions[off + 0] = bodies[b][0];
@@ -108,9 +146,11 @@ export function createThreeBodyRenderer(hostEl) {
   }
 
   function setBodies(bodies) {
+    // bodies: array of 4 [x,y,z] — [planet, body1, body2, body3]
+    planetMesh.position.set(bodies[0][0], bodies[0][1], bodies[0][2]);
     for (let i = 0; i < BODIES; i++) {
-      bodyMeshes[i].position.set(bodies[i][0], bodies[i][1], bodies[i][2]);
-      haloMeshes[i].position.set(bodies[i][0], bodies[i][1], bodies[i][2]);
+      bodyMeshes[i].position.set(bodies[i + 1][0], bodies[i + 1][1], bodies[i + 1][2]);
+      haloMeshes[i].position.set(bodies[i + 1][0], bodies[i + 1][1], bodies[i + 1][2]);
     }
   }
 
@@ -141,9 +181,12 @@ export function createThreeBodyRenderer(hostEl) {
       h.geometry.dispose();
       h.material.dispose();
     });
+    planetMesh.geometry.dispose();
+    planetMesh.material.dispose();
     refSphere.geometry.dispose();
     refSphere.material.dispose();
     controls.dispose();
+    if (hostEl.contains(annotation)) hostEl.removeChild(annotation);
   }
 
   return { render, pushTrails, setBodies, reset, setSpeed, setZoom, dispose };

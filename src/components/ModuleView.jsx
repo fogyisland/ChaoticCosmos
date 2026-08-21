@@ -8,11 +8,12 @@ const loaders = {
     return {
       schema: {
         G: { min: 0.1, max: 5, step: 0.05, label: '引力常数 G' },
+        M_planet: { min: 1, max: 30, step: 0.5, label: '行星质量 M' },
         sigma: { min: 0, max: 5, step: 0.05, label: '混沌扰动 σ' },
         speed: { min: 0, max: 4, step: 0.05, label: '时间速率' },
         zoom: { min: 0.3, max: 5, step: 0.1, label: '视图缩放' },
       },
-      initial: { G: 1, sigma: 0, speed: 1, zoom: 1 },
+      initial: { G: 1, M_planet: 8, sigma: 0, speed: 1, zoom: 1 },
       factory: m.createThreeBody,
     };
   },
