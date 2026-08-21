@@ -26,6 +26,14 @@ const loaders = {
       factory: m.createSolarSystem,
     };
   },
+  async mars() {
+    const m = await import('../modules/TianwenZhurong/index.js');
+    return {
+      schema: { speed: { min: 0.2, max: 5, step: 0.1, label: '时间倍率' } },
+      initial: { speed: 1 },
+      factory: m.createTianwenZhurong,
+    };
+  },
 };
 
 export default function ModuleView({ moduleId }) {
