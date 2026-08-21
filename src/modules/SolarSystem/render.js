@@ -39,12 +39,25 @@ export function createSolarSystemRenderer(el) {
   );
   scene.add(celestialSphere);
 
+  // Ecliptic reference grid (faint plane at z=0 showing the orbital plane)
+  const grid = new THREE.GridHelper(20, 20, 0x444466, 0x222244);
+  grid.material.opacity = 0.18;
+  grid.material.transparent = true;
+  scene.add(grid);
+
   const { controls, setZoom } = attachOrbitControls(camera, host.renderer, [0, 0, 0]);
 
   // global clipping plane (local property)
   const plane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0.5);
-  const meshes = PLANETS.map((p) => {
-    const m = new THREE.Mesh(
+
+  // Per-planet tilt wrapper: a Group rotated by the planet's axial tilt,
+  // containing the spinning planet mesh + a thin axial indicator.
+  const planetWrappers = PLANETS.map((p) => {
+    const wrapper = new THREE.Group();
+    const tilt = (p.axialTiltDeg * Math.PI) / 180;
+    wrapper.rotation.z = tilt;
+
+    const mesh = new THREE.Mesh(
       new THREE.SphereGeometry(p.radius, 24, 24),
       new THREE.MeshStandardMaterial({
         color: p.color,
@@ -53,8 +66,16 @@ export function createSolarSystemRenderer(el) {
         clippingPlanes: [plane],
       }),
     );
-    scene.add(m);
-    return m;
+    wrapper.add(mesh);
+
+    // Thin axial indicator (pole-to-pole line through the planet)
+    const axisGeo = new THREE.CylinderGeometry(0.005, 0.005, p.radius * 2.4, 6);
+    const axisMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 });
+    const axis = new THREE.Mesh(axisGeo, axisMat);
+    wrapper.add(axis);
+
+    scene.add(wrapper);
+    return { wrapper, mesh, axis, axisGeo, axisMat, tilt, periodDays: p.rotationPeriodDays };
   });
 
   host.renderer.localClippingEnabled = true;
@@ -65,25 +86,34 @@ export function createSolarSystemRenderer(el) {
     plane.constant = d;
   }
 
-  function render(positions) {
+  function render(positions, t = 0) {
+    // t is wall-clock seconds; convert to "days" so 1 day ≈ 0.2s,
+    // making Earth's rotation visible at ~5 Hz but not blurry.
+    const elapsedDays = t * 5;
     for (let i = 0; i < PLANETS.length; i++) {
       const p = positions[i].pos;
-      meshes[i].position.set(p[0], p[1], p[2]);
+      const w = planetWrappers[i];
+      w.wrapper.position.set(p[0], p[1], p[2]);
+      w.mesh.rotation.y = (elapsedDays * 2 * Math.PI) / w.periodDays;
     }
     controls.update();
     host.renderer.render(scene, camera);
   }
   function dispose() {
     host.dispose();
-    meshes.forEach((m) => {
-      m.geometry.dispose();
-      m.material.dispose();
+    planetWrappers.forEach((w) => {
+      w.mesh.geometry.dispose();
+      w.mesh.material.dispose();
+      w.axisGeo.dispose();
+      w.axisMat.dispose();
     });
     sun.geometry.dispose();
     sun.material.dispose();
     orbitRings.forEach((r) => { r.geometry.dispose(); r.material.dispose(); });
     celestialSphere.geometry.dispose();
     celestialSphere.material.dispose();
+    grid.geometry.dispose();
+    grid.material.dispose();
     controls.dispose();
   }
   return { render, setCutDepth, setZoom, dispose };

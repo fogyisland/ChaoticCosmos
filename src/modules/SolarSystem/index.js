@@ -11,7 +11,7 @@ export function createSolarSystem(el) {
     const dt = (now - last) / 1000;
     last = now;
     t += dt * speed;
-    r.render(positionsAt(t, 1));
+    r.render(positionsAt(t, 1), t);
     raf = requestAnimationFrame(frame);
   };
   raf = requestAnimationFrame(frame);
