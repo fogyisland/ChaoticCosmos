@@ -1,5 +1,5 @@
 // vibecomos/src/modules/ThreeBody/index.js
-import { stepThreeBody, initialState } from './physics.js';
+import { stepThreeBody, initialState, isDispersed } from './physics.js';
 import { createThreeBodyRenderer } from './render.js';
 
 export function createThreeBody(el) {
@@ -9,7 +9,7 @@ export function createThreeBody(el) {
   let acc = 0;
   let last = performance.now();
   let speed = 1;
-  let params = { G: 1, M_planet: 8, sigma: 0 };
+  let params = { G: 1, M_star: 8, sigma: 0 };
   const SUB_DT = 0.005;
 
   let raf;
@@ -21,14 +21,20 @@ export function createThreeBody(el) {
       acc = Math.min(acc, 0.25);
       while (acc > 0) {
         stepThreeBody(state, params, SUB_DT);
-        const planet = [state[0], state[1], state[2]];
-        const body1 = [state[3], state[4], state[5]];
-        const body2 = [state[6], state[7], state[8]];
-        const body3 = [state[9], state[10], state[11]];
-        // Trails only for the 3 light bodies (skip planet)
-        r.pushTrails([body1, body2, body3]);
-        // Pass all 4 positions to setBodies so the planet mesh moves too
-        r.setBodies([planet, body1, body2, body3]);
+        // Chaotic 3-star systems eventually eject a member and fly off screen;
+        // recycle to the initial configuration so the demo keeps running.
+        if (isDispersed(state)) {
+          state = initialState();
+          r.reset();
+          acc = 0;
+          break;
+        }
+        const star1 = [state[0], state[1], state[2]];
+        const star2 = [state[3], state[4], state[5]];
+        const star3 = [state[6], state[7], state[8]];
+        const planet = [state[9], state[10], state[11]];
+        r.pushTrails([star1, star2, star3, planet]);
+        r.setBodies([star1, star2, star3, planet]);
         acc -= SUB_DT;
       }
     }

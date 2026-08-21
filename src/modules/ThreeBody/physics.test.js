@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { stepThreeBody, initialState } from './physics.js';
+import { stepThreeBody, initialState, M_PLANET } from './physics.js';
 
 describe('stepThreeBody', () => {
   it('state has length 24 (4 bodies x 6 state vars)', () => {
@@ -8,7 +8,7 @@ describe('stepThreeBody', () => {
   });
 
   it('energy approx preserved over a short horizon', () => {
-    const params = { G: 1, M_planet: 8, sigma: 0 };
+    const params = { G: 1, M_star: 8, sigma: 0 };
     let state = initialState();
     const e0 = totalEnergy(state, params);
     for (let i = 0; i < 100; i++) stepThreeBody(state, params, 0.005);
@@ -20,8 +20,8 @@ describe('stepThreeBody', () => {
 // 测试文件里的辅助函数
 function totalEnergy(state, params) {
   const G = params.G;
-  const M_planet = params.M_planet ?? 8;
-  const masses = [M_planet, 1, 1, 1];
+  const M_star = params.M_star ?? 8;
+  const masses = [M_star, M_star, M_star, M_PLANET];
   let ke = 0, pe = 0;
   const pos = [
     state.subarray(0, 3),
