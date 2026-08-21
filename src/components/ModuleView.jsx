@@ -116,7 +116,7 @@ export default function ModuleView({ moduleId }) {
             const s = ctrlRef.current?.toggleStart?.();
             if (typeof s === 'boolean') setStarted(s);
           }}
-          className="absolute top-12 right-4 z-10 glass-panel px-4 py-2 text-sm font-medium pointer-events-auto active:scale-95"
+          className="absolute top-12 left-4 z-20 glass-panel px-4 py-2 text-sm font-medium pointer-events-auto active:scale-95"
         >
           {started ? '重置' : '开始'}
         </button>
