@@ -1,0 +1,46 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    background: #0b0b10;
+    color: #e7e7ea;
+  }
+}
+
+@layer components {
+  .glass-panel {
+    @apply bg-xhs-panel backdrop-blur-md border border-white/10 rounded-2xl shadow-[0_8px_32px_rgba(0,0,0,0.45)];
+  }
+  .accent-glow {
+    box-shadow: 0 0 0 1px rgba(255, 36, 66, 0.4), 0 0 18px rgba(255, 36, 66, 0.25);
+  }
+  .btn-xhs {
+    @apply inline-flex items-center justify-center px-4 py-2 rounded-full text-sm font-medium
+           bg-gradient-to-r from-xhs-red to-xhs-pink text-white
+           hover:brightness-110 transition active:scale-95;
+  }
+}
+
+/* lil-gui 主题微调使其贴小红书暗色风 */
+.lil-gui.root {
+  --background-color: rgba(20, 20, 26, 0.65) !important;
+  --text-color: #e7e7ea !important;
+  --title-background-color: rgba(255, 36, 66, 0.75) !important;
+  --title-text-color: #fff !important;
+  --widget-color: rgba(255, 255, 255, 0.08) !important;
+  --hover-color: rgba(255, 36, 66, 0.25) !important;
+  --focus-color: rgba(255, 91, 124, 0.4) !important;
+  --number-color: #ff5b7c !important;
+  --string-color: #aef0ff !important;
+  --font-size: 12px !important;
+  --font-family:
+    -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei',
+    sans-serif !important;
+  backdrop-filter: blur(8px);
+  border-radius: 12px !important;
+}
