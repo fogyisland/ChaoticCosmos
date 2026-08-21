@@ -1,0 +1,64 @@
+// vibecomos/src/components/ModuleView.jsx
+import { useEffect, useRef, useState } from 'react';
+import ParamPanel from './ParamPanel.jsx';
+
+const loaders = {
+  async threebody() {
+    const m = await import('../modules/ThreeBody/index.js');
+    return {
+      schema: {
+        G: { min: 0.1, max: 5, step: 0.05, label: '引力常数 G' },
+        sigma: { min: 0, max: 5, step: 0.05, label: '混沌扰动 σ' },
+        speed: { min: 0, max: 4, step: 0.05, label: '时间速率' },
+      },
+      initial: { G: 1, sigma: 0, speed: 1 },
+      factory: m.createThreeBody,
+    };
+  },
+};
+
+export default function ModuleView({ moduleId }) {
+  const mountRef = useRef(null);
+  const [meta, setMeta] = useState(null);
+  const ctrlRef = useRef(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    let ctrl = null;
+    (async () => {
+      if (moduleId === 'landing') return;
+      const loader = loaders[moduleId];
+      if (!loader) return;
+      const m = await loader();
+      if (cancelled || !mountRef.current) return;
+      ctrl = m.factory(mountRef.current);
+      ctrlRef.current = ctrl;
+      setMeta({ schema: m.schema, initial: m.initial });
+    })();
+    return () => {
+      cancelled = true;
+      ctrl?.dispose?.();
+      ctrlRef.current = null;
+      setMeta(null);
+    };
+  }, [moduleId]);
+
+  if (moduleId === 'landing') return null;
+
+  return (
+    <div className="relative w-full h-full">
+      <div ref={mountRef} className="absolute inset-0" />
+      {meta && (
+        <ParamPanel
+          schema={meta.schema}
+          values={{ ...meta.initial }}
+          onChange={(k, v) => {
+            if (!ctrlRef.current) return;
+            if (k === 'speed') ctrlRef.current.setSpeed?.(v);
+            else ctrlRef.current.update?.({ [k]: v });
+          }}
+        />
+      )}
+    </div>
+  );
+}
