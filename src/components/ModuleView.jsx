@@ -15,6 +15,17 @@ const loaders = {
       factory: m.createThreeBody,
     };
   },
+  async solar() {
+    const m = await import('../modules/SolarSystem/index.js');
+    return {
+      schema: {
+        speed: { min: 0, max: 20, step: 0.1, label: '时间倍率' },
+        cutDepth: { min: -2, max: 2, step: 0.01, label: '剖切位置' },
+      },
+      initial: { speed: 1, cutDepth: 0.5 },
+      factory: m.createSolarSystem,
+    };
+  },
 };
 
 export default function ModuleView({ moduleId }) {
@@ -55,6 +66,7 @@ export default function ModuleView({ moduleId }) {
           onChange={(k, v) => {
             if (!ctrlRef.current) return;
             if (k === 'speed') ctrlRef.current.setSpeed?.(v);
+            else if (k === 'cutDepth') ctrlRef.current.setCutDepth?.(v);
             else ctrlRef.current.update?.({ [k]: v });
           }}
         />
