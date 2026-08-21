@@ -8,7 +8,7 @@ import * as THREE from 'three';
  * @param {(w:number,h:number)=>void} onResizeCb
  */
 export function createSceneHost(el, scene, camera, onResizeCb) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(el.clientWidth, el.clientHeight);
   el.appendChild(renderer.domElement);
