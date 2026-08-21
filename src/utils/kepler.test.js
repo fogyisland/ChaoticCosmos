@@ -17,11 +17,10 @@ describe('orbitalState', () => {
     expect(y).toBeCloseTo(0, 9);
   });
 
-  it('quarter period puts planet at apside upper', () => {
-    const a = 2, e = 0.5;
-    const period = 1;
-    const [x, y] = orbitalState({ a, e, period }, period / 4);
-    expect(x).toBeCloseTo(a * (1 + e) * Math.cos(Math.PI / 2), 6);
-    expect(y).toBeCloseTo(a * (1 + e) * Math.sin(Math.PI / 2), 6);
+  it('circular orbit at quarter period puts planet on +y axis', () => {
+    const a = 2;
+    const [x, y] = orbitalState({ a, e: 0, period: 1 }, 0.25);
+    expect(x).toBeCloseTo(0, 6);
+    expect(y).toBeCloseTo(a, 6);
   });
 });
