@@ -34,6 +34,14 @@ const loaders = {
       factory: m.createTianwenZhurong,
     };
   },
+  async queqiao() {
+    const m = await import('../modules/QueqiaoRelay/index.js');
+    return {
+      schema: { speed: { min: 0, max: 4, step: 0.05, label: '时间速率' } },
+      initial: { speed: 1 },
+      factory: m.createQueqiaoRelay,
+    };
+  },
 };
 
 export default function ModuleView({ moduleId }) {
