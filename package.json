@@ -8,20 +8,23 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview --port 4173",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "sandbox-check": "node scripts/sandbox-check.mjs",
     "lint:sandbox": "node scripts/sandbox-check.mjs"
   },
   "dependencies": {
+    "lil-gui": "^0.20.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "three": "^0.169.0",
-    "lil-gui": "^0.20.0"
+    "three": "^0.169.0"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.4",
     "autoprefixer": "^10.4.20",
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.17",
-    "vite": "^5.4.11"
+    "vite": "^5.4.11",
+    "vitest": "^2.1.9"
   }
 }
