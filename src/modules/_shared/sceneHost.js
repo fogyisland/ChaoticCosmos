@@ -13,7 +13,7 @@ export function createSceneHost(el, scene, camera, onResizeCb) {
   renderer.setSize(el.clientWidth, el.clientHeight);
   el.appendChild(renderer.domElement);
 
-  if (Array.isArray(camera)) {
+  if (camera.isPerspectiveCamera) {
     const aspect = el.clientWidth / el.clientHeight;
     camera.aspect = aspect;
     camera.updateProjectionMatrix();
@@ -22,7 +22,7 @@ export function createSceneHost(el, scene, camera, onResizeCb) {
   let resizeBound = null;
   const onResize = () => {
     renderer.setSize(el.clientWidth, el.clientHeight);
-    if (Array.isArray(camera)) {
+    if (camera.isPerspectiveCamera) {
       camera.aspect = el.clientWidth / el.clientHeight;
       camera.updateProjectionMatrix();
     }
