@@ -12,6 +12,7 @@ const TABS = [
   { id: 'miller', label: '🌊 米勒星' },
   { id: 'mann', label: '❄️ 曼恩星' },
   { id: 'edmunds', label: '🏜️ 爱德蒙斯星' },
+  { id: 'system', label: '🌌 系统' },
 ];
 
 export async function createInterstellar(el, opts = {}) {
