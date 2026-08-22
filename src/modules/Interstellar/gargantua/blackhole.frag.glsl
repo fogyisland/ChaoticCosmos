@@ -41,6 +41,11 @@ vec3 sampleAccretionDisk(vec3 p) {
   vec3 cool = vec3(1.0, 0.5, 0.2);
   vec3 col = mix(cool, hot, smoothstep(0.0, 4.0, temp));
   col *= (0.7 + 0.5 * doppler) * uDiskBright;
+  // 旋转条纹:5 条明暗交替的辐条,顺时针公转,给画面"活着"的感觉
+  float spokes = 0.75 + 0.25 * sin(t * 5.0 - uTime * 1.2);
+  // 内圈更活跃的湍流闪烁(对靠近事件视界的半径加权)
+  float flicker = 1.0 + 0.12 * sin(t * 11.0 + uTime * 4.0) * smoothstep(uRs * 3.0, uRs * 1.6, r);
+  col *= spokes * flicker;
   // 厚度衰减
   float h = abs(p.y);
   return col * smoothstep(uDiskThick, 0.0, h) * 0.6;
