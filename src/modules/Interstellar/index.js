@@ -1,6 +1,10 @@
 // vibecomos/src/modules/Interstellar/index.js
+import * as THREE from 'three';
 import { createSceneHost } from '../_shared/sceneHost.js';
 import { attachOrbitControls } from '../_shared/orbitControls.js';
+import { createTabSwitcher } from './shared/tabSwitcher.js';
+import { createStarfieldCubeMap } from './shared/starfield.js';
+import { createComposer } from './shared/postFX.js';
 
 const TABS = [
   { id: 'gargantua', label: '🕳️ 卡冈图雅' },
@@ -12,7 +16,6 @@ const TABS = [
 
 export async function createInterstellar(el, opts = {}) {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#000000');
 
   const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 5000);
   camera.position.set(0, 0, 18);
@@ -30,22 +33,19 @@ export async function createInterstellar(el, opts = {}) {
     return { render() {}, setZoom() {}, dispose() {}, update() {} };
   }
 
+  // 程序化星空作为背景
+  const starfield = createStarfieldCubeMap(256);
+  scene.background = starfield;
+
+  // 后期合成 (EffectComposer + Bloom + Output)
+  const fx = createComposer(host.renderer, scene, camera);
+
   let activeTabId = TABS[0].id;
   let activeFactory = null;
   let speed = 1;
   let last = performance.now();
 
   const onSchemaChange = opts.onSchemaChange || (() => {});
-
-  // 通知宿主页签变化
-  function setActiveTab(id) {
-    if (id === activeTabId) return;
-    activeFactory?.dispose?.();
-    activeFactory = null;
-    activeTabId = id;
-    loadFactory(id);
-    onSchemaChange(currentSchema());
-  }
 
   async function loadFactory(id) {
     const mod = await import(`./${id}/index.js`);
@@ -60,6 +60,22 @@ export async function createInterstellar(el, opts = {}) {
     };
   }
 
+  // 顶部 tab bar + 镜头补间 + 工厂切换
+  const tabSwitcher = createTabSwitcher({
+    container: el,
+    tabs: TABS,
+    camera,
+    controls,
+    onSwitch: async (id) => {
+      if (id === activeTabId && activeFactory) return;
+      activeFactory?.dispose?.();
+      activeFactory = null;
+      activeTabId = id;
+      await loadFactory(id);
+      onSchemaChange(currentSchema());
+    },
+  });
+
   // 初始加载第一个 tab
   await loadFactory(activeTabId);
   onSchemaChange(currentSchema());
@@ -69,20 +85,15 @@ export async function createInterstellar(el, opts = {}) {
     last = now;
     activeFactory?.render?.(performance.now() / 1000 * speed);
     controls.update();
-    host.renderer.render(scene, camera);
+    fx.render();
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
 
-  // T2 will reassign these to real instances; safe stubs prevent
-  // ReferenceError if user navigates away before T2 lands.
-  let tabSwitcher = { dispose: () => {} };
-  let fx = { dispose: () => {} };
-
   return {
     setSpeed(v) { speed = v; },
     setZoom(v) { orbitZoom(v); },
-    setActiveTab,
+    setActiveTab(id) { tabSwitcher.setActive(id); },
     setParam(k, v) { activeFactory?.setParam?.(k, v); },
     update(next) { Object.entries(next).forEach(([k, v]) => setParam(k, v)); },
     dispose() {
