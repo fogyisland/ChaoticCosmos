@@ -34,7 +34,7 @@ export async function createInterstellar(el, opts = {}) {
   }
 
   // 程序化星空作为背景
-  const starfield = createStarfieldCubeMap(256);
+  let starfield = createStarfieldCubeMap(256);
   scene.background = starfield;
 
   // 后期合成 (EffectComposer + Bloom + Output)
@@ -186,6 +186,9 @@ export async function createInterstellar(el, opts = {}) {
       activeFactory?.dispose?.();
       tabSwitcher.dispose();
       fx.dispose();
+      if (starfield && scene.background === starfield) scene.background = null;
+      starfield?.dispose?.();
+      starfield = null;
       host.dispose();
       controls.dispose();
     },
