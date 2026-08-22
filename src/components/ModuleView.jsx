@@ -154,7 +154,26 @@ export default function ModuleView({ moduleId, tbPanels }) {
       const factoryOpts = moduleId === 'threebody'
         ? tbPanels
         : moduleId === 'interstellar'
-        ? { onSchemaChange: (s) => setMeta(prev => prev ? { ...prev, schema: s } : prev) }
+        ? {
+            // Dynamic schema: the module starts with a minimal schema and
+            // expands it on tab switch (BASE + per-tab sub-schema). When
+            // that happens we have to merge default values for the new
+            // keys into `initial` too — otherwise lil-gui crashes with
+            // "gui.add failed: value undefined" because values[key] is
+            // undefined for every newly-introduced slider/dropdown.
+            onSchemaChange: (s) => setMeta((prev) => {
+              if (!prev) return prev;
+              const merged = { ...prev.initial };
+              for (const [k, cfg] of Object.entries(s)) {
+                if (merged[k] === undefined) {
+                  if (cfg.options) merged[k] = cfg.options[0];
+                  else if (cfg.min !== undefined) merged[k] = cfg.min;
+                  else merged[k] = false; // boolean checkbox
+                }
+              }
+              return { ...prev, schema: s, initial: merged };
+            }),
+          }
         : {};
       ctrl = m.factory(mountRef.current, factoryOpts);
       ctrlRef.current = ctrl;

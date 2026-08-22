@@ -22,6 +22,10 @@ export async function createInterstellar(el, opts = {}) {
   camera.lookAt(0, 0, 0);
 
   const host = createSceneHost(el, scene, camera, () => {});
+  // ACES tone mapping — required so HDR accretion-disk + bloom additive
+  // composite compresses instead of clamping to white at OutputPass.
+  host.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  host.renderer.toneMappingExposure = 1.0;
   const { controls, setZoom: orbitZoom } = attachOrbitControls(camera, host.renderer, [0, 0, 0]);
 
   // WebGL2 检查

@@ -34,8 +34,8 @@ export async function createBody({ scene, camera, renderer }) {
   // 黑孔 quad 在每个 tab 独立场景;不依赖 perspective camera
   scene.add(quad);
 
-  // 让 autoOrbit 缓慢绕黑洞转
-  let autoOrbit = true;
+  // 让 autoOrbit 缓慢绕黑洞转;off by default so the zoom slider works.
+  let autoOrbit = false;
   const orbitRadius = 18;
   let orbitAngle = 0;
 

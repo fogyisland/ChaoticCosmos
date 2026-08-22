@@ -33,10 +33,13 @@ vec3 sampleAccretionDisk(vec3 p) {
   // 多普勒:朝向相机方向更亮
   vec3 orbitDir = normalize(vec3(-p.z, 0.0, p.x));
   float doppler = max(0.0, dot(orbitDir, normalize(uCameraPos - p)));
-  float temp = 1.0 / (r / uRs - 1.6);  // 内圈热,外圈冷
-  vec3 hot = vec3(1.0, 0.9, 0.7) * 3.0 * temp;
+  // Bounded temp — original `1/(r/uRs - 1.6)` blows up at the inner
+  // radius (1/0.1 = 10), and combined with multi-pass accumulation
+  // it pushes pixels far past the [0,1] range ACES can compress.
+  float temp = clamp(1.0 / (r / uRs - 1.6), 0.0, 4.0);
+  vec3 hot = vec3(1.0, 0.9, 0.7) * (0.6 + 0.3 * temp);
   vec3 cool = vec3(1.0, 0.5, 0.2);
-  vec3 col = mix(cool, hot, temp);
+  vec3 col = mix(cool, hot, smoothstep(0.0, 4.0, temp));
   col *= (0.7 + 0.5 * doppler) * uDiskBright;
   // 厚度衰减
   float h = abs(p.y);
@@ -66,8 +69,11 @@ void main() {
       break;
     }
     // 检查是否穿过吸积盘平面(y ≈ 0)
+    // Assign (not +=) — each pixel picks the brightest disk crossing,
+    // not the sum across all of them. The previous `+=` accumulated
+    // 20+ samples per pixel, blowing past tone-mapping range.
     if (abs(p.y) < uDiskThick && r > uRs * 1.6 && r < uRs * 9.0) {
-      color += sampleAccretionDisk(p);
+      color = sampleAccretionDisk(p);
       hitDisk = true;
     }
     rd = bendByGravity(rd, p, uRs);
