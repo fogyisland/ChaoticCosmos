@@ -15,6 +15,31 @@ uniform samplerCube uStars;
 
 const float PI = 3.14159265359;
 
+// === 2D value-noise (hash → bilinear) — FBM 吸积盘纹理用 ===
+float hash21(vec2 p) {
+  return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+}
+float vnoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash21(i + vec2(0,0)), hash21(i + vec2(1,0)), f.x),
+    mix(hash21(i + vec2(0,1)), hash21(i + vec2(1,1)), f.x),
+    f.y
+  );
+}
+// 4 个 octave 的 FBM —— 4 层细节叠加,内圈放大倍数更高(密集)
+float fbm(vec2 p) {
+  float v = 0.0, a = 0.5;
+  for (int i = 0; i < 4; i++) {
+    v += a * vnoise(p);
+    p *= 2.0;
+    a *= 0.5;
+  }
+  return v;
+}
+
 // Schwarzschild 偏折近似:bend ray toward singularity by 1.5 * Rs / r
 vec3 bendByGravity(vec3 rd, vec3 p, float Rs) {
   vec3 toCenter = -p;
@@ -25,27 +50,41 @@ vec3 bendByGravity(vec3 rd, vec3 p, float Rs) {
   return normalize(rd + toCenter * bend);
 }
 
-// 吸积盘采样:基于半径 r 算色温 + 切向速度多普勒
+// 吸积盘采样:FBM 噪声纹理 + 三段色温(亮白→橙黄→暗橙红)+ 多普勒 + Kepler 公转
 vec3 sampleAccretionDisk(vec3 p) {
   float r = length(p.xz);
   if (r < uRs * 1.6 || r > uRs * 9.0) return vec3(0);
   float t = atan(p.z, p.x);
-  // 多普勒:朝向相机方向更亮
+
+  // Kepler 公转:内圈快外圈慢,角速度 ∝ 1/r^1.5
+  // 同一圈内的颗粒同速旋转,不同圈有差速 —— 真实吸积盘的视觉
+  float omega = 1.2 / pow(r / uRs, 1.5);
+
+  // FBM 噪声 — 角度方向随时间"流动",径向放大倍数高(内圈颗粒更细密)
+  vec2 noiseUV = vec2(r * 3.0, t * 2.5 - uTime * omega);
+  float n = fbm(noiseUV);
+
+  // 多普勒:朝向相机的轨道分量更亮
   vec3 orbitDir = normalize(vec3(-p.z, 0.0, p.x));
   float doppler = max(0.0, dot(orbitDir, normalize(uCameraPos - p)));
-  // Bounded temp — original `1/(r/uRs - 1.6)` blows up at the inner
-  // radius (1/0.1 = 10), and combined with multi-pass accumulation
-  // it pushes pixels far past the [0,1] range ACES can compress.
-  float temp = clamp(1.0 / (r / uRs - 1.6), 0.0, 4.0);
-  vec3 hot = vec3(1.0, 0.9, 0.7) * (0.6 + 0.3 * temp);
-  vec3 cool = vec3(1.0, 0.5, 0.2);
-  vec3 col = mix(cool, hot, smoothstep(0.0, 4.0, temp));
-  col *= (0.7 + 0.5 * doppler) * uDiskBright;
-  // 旋转条纹:5 条明暗交替的辐条,顺时针公转,给画面"活着"的感觉
-  float spokes = 0.75 + 0.25 * sin(t * 5.0 - uTime * 1.2);
-  // 内圈更活跃的湍流闪烁(对靠近事件视界的半径加权)
-  float flicker = 1.0 + 0.12 * sin(t * 11.0 + uTime * 4.0) * smoothstep(uRs * 3.0, uRs * 1.6, r);
-  col *= spokes * flicker;
+
+  // 色温:内圈极热(亮白) → 中圈(橙黄) → 外圈(暗橙红)
+  // 三段插值,符合真实吸积盘的色温梯度
+  vec3 innerHot = vec3(1.0, 0.96, 0.85);
+  vec3 midWarm = vec3(1.0, 0.72, 0.35);
+  vec3 outerCool = vec3(0.80, 0.25, 0.08);
+  float tempNorm = clamp((r / uRs - 1.6) / 7.4, 0.0, 1.0);
+  vec3 col = mix(innerHot, midWarm, smoothstep(0.0, 0.45, tempNorm));
+  col = mix(col, outerCool, smoothstep(0.45, 1.0, tempNorm));
+
+  // 噪声调制亮度(0.5..1.1) + 多普勒(0.7..1.2) + 总亮度
+  col *= (0.5 + 0.6 * n) * (0.7 + 0.5 * doppler) * uDiskBright;
+
+  // 边缘双向衰减:内缘 fade-in、外缘 fade-out
+  float edgeIn = smoothstep(uRs * 1.6, uRs * 2.0, r);
+  float edgeOut = 1.0 - smoothstep(uRs * 7.0, uRs * 9.0, r);
+  col *= edgeIn * edgeOut;
+
   // 厚度衰减
   float h = abs(p.y);
   return col * smoothstep(uDiskThick, 0.0, h) * 0.6;
