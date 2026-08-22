@@ -50,9 +50,9 @@ export async function createInterstellar(el, opts = {}) {
   let last = performance.now();
   // Bloom state — kept here so the lil-gui schema can rebuild without
   // resetting the user's chosen values when they switch tabs.
-  let bloomStrength = 1.2;
+  let bloomStrength = 0.5;
   let bloomRadius = 0.6;
-  let bloomThreshold = 0.85;
+  let bloomThreshold = 0.92;
 
   const onSchemaChange = opts.onSchemaChange || (() => {});
 

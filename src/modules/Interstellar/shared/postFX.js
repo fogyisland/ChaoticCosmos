@@ -18,7 +18,7 @@ export function createComposer(renderer, scene, camera) {
   renderer.getSize(size);
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  const bloomPass = new UnrealBloomPass(size, 1.2, 0.6, 0.85);
+  const bloomPass = new UnrealBloomPass(size, 0.5, 0.6, 0.92);
   composer.addPass(bloomPass);
   composer.addPass(new OutputPass());
 
