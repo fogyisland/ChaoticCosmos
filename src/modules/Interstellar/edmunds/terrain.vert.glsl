@@ -1,0 +1,44 @@
+#include <common>
+varying vec3 vWorldPos;
+varying vec3 vNormal;
+varying float vElevation;
+uniform float uHeight;
+
+float hash(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+float vnoise(vec2 p) {
+  vec2 i = floor(p), u = fract(p);
+  vec2 a = vec2(hash(i), hash(i + vec2(1, 0)));
+  vec2 b = vec2(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)));
+  vec2 c = mix(a, b, u.x);
+  return mix(c.x, c.y, u.y) * 2.0 - 1.0;
+}
+float fbm(vec2 p) {
+  float v = 0.0, a = 0.5;
+  for (int i = 0; i < 5; i++) {
+    v += a * vnoise(p);
+    p *= 2.0; a *= 0.5;
+  }
+  return v;
+}
+
+void main() {
+  vec3 p = position;
+  // 沙漠地形:频率更高,更崎岖
+  float h = fbm(p.xz * 1.2 + p.y * 1.0) * uHeight;
+  p += normal * h;
+  vElevation = h;
+
+  float eps = 0.05;
+  vec3 px = position + vec3(eps, 0, 0);
+  vec3 pz = position + vec3(0, 0, eps);
+  px += normal * fbm(px.xz * 1.2 + px.y * 1.0) * uHeight;
+  pz += normal * fbm(pz.xz * 1.2 + pz.y * 1.0) * uHeight;
+  vec3 n = normalize(cross(px - p, pz - p));
+  vNormal = normalize(normalMatrix * n);
+
+  vec4 worldPos = modelMatrix * vec4(p, 1.0);
+  vWorldPos = worldPos.xyz;
+  gl_Position = projectionMatrix * viewMatrix * worldPos;
+}
