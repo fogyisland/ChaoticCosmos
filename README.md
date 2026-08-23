@@ -1,4 +1,4 @@
-# VibeCosmos
+# 混沌宇宙
 
 > vibecoding 2.0 时代的小红书小工具 · Three.js 宇宙混沌与深空探索
 

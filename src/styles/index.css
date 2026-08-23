@@ -19,6 +19,10 @@
   .accent-glow {
     box-shadow: 0 0 0 1px rgba(255, 36, 66, 0.4), 0 0 18px rgba(255, 36, 66, 0.25);
   }
+  .recording-glow {
+    border-color: rgba(239, 68, 68, 0.55) !important;
+    box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.5), 0 0 22px rgba(239, 68, 68, 0.35);
+  }
   .btn-xhs {
     @apply inline-flex items-center justify-center px-4 py-2 rounded-full text-sm font-medium
            bg-gradient-to-r from-xhs-red to-xhs-pink text-white
@@ -43,4 +47,38 @@
     sans-serif !important;
   backdrop-filter: blur(8px);
   border-radius: 12px !important;
+  --width: 280px;
+}
+
+/* Responsive — iPad (1024px) 起给 lil-gui 留 ~25vw 的活动宽度,
+   小屏掉到 220px,这样 iPhone 14 上 390 - 220 - 24(双侧留白) = 146px
+   的画布净宽度仍能看清场景全貌。 */
+@media (max-width: 1023px) {
+  .lil-gui.root { --width: 240px !important; }
+}
+@media (max-width: 767px) {
+  .lil-gui.root { --width: calc(100vw - 32px) !important; }
+}
+
+/* iOS safe-area 适配:全面屏设备用 env() 避开刘海 / 灵动岛。底部
+   nav 与画布内容都让出 safe-area,避免被遮挡。 */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* 移动端画布顶部避免被 header 遮到关键 UI —— header 用 pt-4 起步,
+   三体 / 火箭 / 鹊桥 / 太阳系模块的右上面板 (top-16 ≈ 64px) 在移动端
+   容易跟 header 在视觉上重叠。把面板起点稍稍下移。 */
+@media (max-width: 767px) {
+  .mobile-pad-top {
+    padding-top: calc(var(--safe-top) + 60px);
+  }
+}
+
+/* 滚动/缩放手势在画布上更稳健:touch-action: none 让 OrbitControls
+   不会被浏览器的 pan/zoom 拦截。Three.js 内部已经对 canvas 设过这个,
+   但有些模块在容器层布局,这里兜底。 */
+.canvas-host {
+  touch-action: none;
 }

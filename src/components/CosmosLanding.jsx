@@ -1,6 +1,19 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 
+// Module preview cards rendered in the home-page carousel. Each card
+// shows the module's emoji + label + a one-liner description; tapping
+// (or pressing Enter while focused) activates the corresponding module
+// via onSelect. The carousel uses CSS scroll-snap so touch / trackpad /
+// mouse drag all swipe naturally between cards.
+const MODULE_CARDS = [
+  { id: 'threebody',    label: '三体混沌', emoji: '🪐', desc: '三颗恒星在引力下跳混沌之舞' },
+  { id: 'solar',        label: '太阳系',   emoji: '🌌', desc: '行星公转与剖切视角' },
+  { id: 'rocket',       label: '火箭评估', emoji: '🚀', desc: '从中国四大发射场评估任务' },
+  { id: 'queqiao',      label: '鹊桥中继', emoji: '🌙', desc: '嫦娥四号与月球轨道' },
+  { id: 'interstellar', label: '星际穿越', emoji: '🕳️', desc: '黑洞与虫洞的视觉化' },
+];
+
 /**
  * 临时占位的「首页」视图：
  * 渲染一个深空 + 旋转星体的 Hello cosmos，作为环境骨架验证。
@@ -122,21 +135,58 @@ export default function CosmosLanding({ active, onSelect }) {
   if (active !== 'landing') return null;
 
   return (
-    <div className="relative w-full h-full">
+    <div className="relative w-full h-full overflow-hidden">
       <div ref={mountRef} className="absolute inset-0" />
-      <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-        <div className="glass-panel px-6 py-4 text-center max-w-[80vw] pointer-events-auto">
-          <div className="text-xs tracking-widest text-xhs-pink mb-1">
-            vibecoding · 宇宙混沌
-          </div>
-          <h1 className="text-2xl font-bold leading-tight">
-            让每个人都能<span className="text-xhs-red">指尖探索</span>宇宙
-          </h1>
-          <p className="text-xs text-white/70 mt-2">
-            骨架就绪 · 即将开放 4 大深空模块
-          </p>
+      {/* Top eyebrow + headline. Pointer-events disabled so the 3D canvas
+          underneath still receives drag/zoom gestures that fall in this
+          region (otherwise the text blocks them). */}
+      <div className="absolute top-16 left-0 right-0 text-center pointer-events-none px-4">
+        <div className="text-xs tracking-widest text-xhs-pink mb-1">
+          vibecoding · 宇宙混沌
         </div>
+        <h1 className="text-2xl font-bold leading-tight">
+          让每个人都能<span className="text-xhs-red">指尖探索</span>宇宙
+        </h1>
+        <p className="text-xs text-white/65 mt-2">
+          左右滑动浏览模块，点击进入
+        </p>
       </div>
+      {/* Bottom swipeable carousel. CSS scroll-snap handles touch swipe,
+          trackpad horizontal scroll, and mouse-wheel horizontal scroll
+          uniformly — no custom JS needed. `scrollbar-hide` removes the
+          native scrollbar so the carousel reads as a clean pager. The
+          carousel sits above the desktop bottom-nav (which lives at
+          bottom-3) so it never overlaps the global navigation. */}
+      <div className="absolute bottom-20 md:bottom-24 left-0 right-0 z-10">
+        <div
+          className="flex overflow-x-auto snap-x snap-mandatory gap-3 px-4 pb-3 scroll-smooth"
+          style={{ scrollbarWidth: 'none', msOverflowStyle: 'none', WebkitOverflowScrolling: 'touch' }}
+        >
+          {/* Left spacer so the first card can snap to center, not the
+              very edge. Half a card-width feels right. */}
+          <div className="flex-none w-[calc(50%-8rem)] md:w-[calc(50%-9rem)]" aria-hidden />
+          {MODULE_CARDS.map((m) => (
+            <button
+              key={m.id}
+              onClick={() => onSelect(m.id)}
+              className="snap-center flex-none w-64 md:w-72 glass-panel p-4 text-left hover:bg-white/10 active:scale-[0.97] transition focus:outline-none focus:ring-2 focus:ring-xhs-pink/60"
+              aria-label={`进入${m.label}模块`}
+            >
+              <div className="text-3xl mb-2 leading-none">{m.emoji}</div>
+              <div className="font-semibold text-white text-sm">{m.label}</div>
+              <div className="text-xs text-white/70 mt-1.5 leading-relaxed">{m.desc}</div>
+              <div className="text-[11px] text-xhs-pink mt-3 tracking-wide">点击进入 →</div>
+            </button>
+          ))}
+          <div className="flex-none w-[calc(50%-8rem)] md:w-[calc(50%-9rem)]" aria-hidden />
+        </div>
+        {/* Edge fades — hint that there's more to swipe to. Pure CSS,
+            doesn't intercept pointer events. */}
+        <div className="pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-black/40 to-transparent" aria-hidden />
+        <div className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-black/40 to-transparent" aria-hidden />
+      </div>
+      {/* Hide native scrollbar via global rule (can't be done inline). */}
+      <style>{`.scroll-smooth::-webkit-scrollbar{display:none;}`}</style>
     </div>
   );
 }

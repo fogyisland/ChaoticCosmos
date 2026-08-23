@@ -20,6 +20,10 @@ const PLANETS = [
   { id: 'edmunds',  name: '🏜️ 爱德蒙斯', orbitR: 6.0, omega: 0.32, radius: 0.26, color: 0xc8895a },
 ];
 
+// 行星运动尾迹 —— 每个行星最近 TRAIL_LEN 帧的位置,用 Line 画出"彗尾"
+// vertex color 从 0(老)→ 行星颜色(新),AdditiveBlending 自动渐隐
+const TRAIL_LEN = 90;
+
 const SPHERE_VERT = `
   varying vec3 vWorldPos;
   varying vec3 vNormal;
@@ -31,27 +35,56 @@ const SPHERE_VERT = `
   }
 `;
 
-export async function createBody({ scene, camera }) {
+export async function createBody({ scene, camera, controls }) {
   // 接近水平的视角,让吸积盘呈一条横带 —— Interstellar 标志性构图
   camera.position.set(0, 2.4, 12);
   camera.lookAt(0, 0, 0);
 
+  // === OrbitControls:全景图必须能转/缩/平 ===
+  // 系统 tab 没有自己的 auto-orbit,OrbitControls 全权处理相机。
+  // 跟虫洞/Gargantua 不同 —— 它们要自管 wheel(避免和自动公转打架),
+  // 这里相机完全交给用户,所以 enableZoom 保持默认 true 即可。
+  if (controls) {
+    controls.enableRotate = true;
+    controls.enablePan = true;
+    controls.enableZoom = true;
+  }
+
   const group = new THREE.Group();
   scene.add(group);
 
-  // === 中央 Gargantua:暗球 + 一圈细薄边缘 halo,呼应 raymarched tab ===
+  // === 中央 Gargantua:暗球 + 多层 halo,呼应 raymarched tab 的视觉层次 ===
+  // 三层光环:外圈微弱的橙色大气散射、中圈明亮的金黄色光子环、内圈贴黑洞的细亮边
+  // —— 跟 raymarched tab 那个 single bright ring 比,这个有"晕染"感,远看更有 BH 压迫感
   const gargantua = new THREE.Mesh(
     new THREE.SphereGeometry(0.55, 48, 48),
     new THREE.MeshBasicMaterial({ color: 0x050507 }),
   );
   group.add(gargantua);
-  // 极薄的边缘光,模拟光子环(photon ring)
-  const halo = new THREE.Mesh(
-    new THREE.RingGeometry(0.58, 0.62, 64),
-    new THREE.MeshBasicMaterial({ color: 0x8a6a3a, transparent: true, opacity: 0.7, side: THREE.DoubleSide }),
+
+  // 内圈细亮边 —— 紧贴黑洞边缘,像 photon ring 的"亮线"
+  const photonRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.57, 0.62, 96),
+    new THREE.MeshBasicMaterial({ color: 0xffd9a8, transparent: true, opacity: 0.95, side: THREE.DoubleSide }),
   );
-  halo.rotation.x = -Math.PI / 2;
-  group.add(halo);
+  photonRing.rotation.x = -Math.PI / 2;
+  group.add(photonRing);
+
+  // 中圈 —— 金黄过渡,模拟盘面内缘的明亮环
+  const midHalo = new THREE.Mesh(
+    new THREE.RingGeometry(0.62, 0.78, 96),
+    new THREE.MeshBasicMaterial({ color: 0xc88a4a, transparent: true, opacity: 0.55, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }),
+  );
+  midHalo.rotation.x = -Math.PI / 2;
+  group.add(midHalo);
+
+  // 外圈 —— 大范围微弱暖光,大气散射感
+  const outerHalo = new THREE.Mesh(
+    new THREE.RingGeometry(0.78, 1.05, 96),
+    new THREE.MeshBasicMaterial({ color: 0xa55a25, transparent: true, opacity: 0.25, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }),
+  );
+  outerHalo.rotation.x = -Math.PI / 2;
+  group.add(outerHalo);
 
   // === 吸积盘 —— 大平 RingGeometry,横贯画面 ===
   // 用 vertex color 做"内圈热→外圈冷"的色温渐变,呼应 gargantua tab 的色逻辑
@@ -84,6 +117,7 @@ export async function createBody({ scene, camera }) {
   // === 轨道环 + 行星 ===
   const planetMeshes = [];
   const orbitLines = [];
+  const trailLines = [];
 
   for (const p of PLANETS) {
     const ring = new THREE.Mesh(
@@ -103,20 +137,68 @@ export async function createBody({ scene, camera }) {
         emissive: p.color, emissiveIntensity: 0.25,
       }),
     );
-    planet.userData = { ...p, theta: Math.random() * Math.PI * 2 };
+    const startTheta = Math.random() * Math.PI * 2;
+    planet.userData = { ...p, theta: startTheta };
     group.add(planet);
     planetMeshes.push(planet);
 
     const label = createNameSprite(p.name, '#dfe8f5');
-    label.position.set(0, p.radius + 0.35, 0);
-    label.scale.set(1.5, 0.38, 1);
+    // 抬高到 planet 半径 + 0.7,避免跟吸积盘光环糊在一起。
+    // 米勒星在盘内侧时,标签太贴近盘面会被光环"吃"掉。
+    label.position.set(0, p.radius + 0.7, 0);
+    label.scale.set(1.6, 0.4, 1);
     planet.add(label);
+
+    // 运动尾迹:Points + BufferGeometry,TRAIL_LEN 个点 = 最近 ~1.5s 的轨迹
+    // 用 Points (sizeAttenuation:false) 而不是 Line —— Line 在 WebGL 里只有 1px 宽,
+    // 在缩小的视图里几乎不可见。Points 用屏幕像素单位,在任何缩放下都清晰。
+    // 初始化所有点位于起点(theta),所以刚开始一帧尾迹是退化的(不可见)
+    // y = +0.04 让尾迹悬浮在吸积盘之上,不被盘的亮色"吞掉"
+    const startX = Math.cos(startTheta) * p.orbitR;
+    const startZ = Math.sin(startTheta) * p.orbitR;
+    const trailPos = new Float32Array(TRAIL_LEN * 3);
+    for (let i = 0; i < TRAIL_LEN; i++) {
+      trailPos[i * 3 + 0] = startX;
+      trailPos[i * 3 + 1] = 0.04;
+      trailPos[i * 3 + 2] = startZ;
+    }
+    // 颜色梯度:0(老,接近黑,AdditiveBlending 下看不见)→ 行星颜色(新,亮)
+    // 基础亮度 0.4 + 平方曲线 0.6*t² → 即使尾端也能看见,头部最亮
+    const planetCol = new THREE.Color(p.color);
+    const trailCol = new Float32Array(TRAIL_LEN * 3);
+    for (let i = 0; i < TRAIL_LEN; i++) {
+      const t = i / (TRAIL_LEN - 1);  // 0=最老,1=最新
+      const fade = 0.4 + 0.6 * t * t;
+      trailCol[i * 3 + 0] = planetCol.r * fade;
+      trailCol[i * 3 + 1] = planetCol.g * fade;
+      trailCol[i * 3 + 2] = planetCol.b * fade;
+    }
+    const trailGeo = new THREE.BufferGeometry();
+    const posAttr = new THREE.BufferAttribute(trailPos, 3);
+    posAttr.setUsage(THREE.DynamicDrawUsage);
+    trailGeo.setAttribute('position', posAttr);
+    trailGeo.setAttribute('color', new THREE.BufferAttribute(trailCol, 3));
+    const trailMat = new THREE.PointsMaterial({
+      size: 5,                    // 屏幕像素单位
+      sizeAttenuation: false,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const trail = new THREE.Points(trailGeo, trailMat);
+    trail.frustumCulled = false;  // 顶点位置每帧变,包围盒计算会过时
+    group.add(trail);
+    trailLines.push(trail);
+    planet.userData.trailPos = trailPos;
+    planet.userData.trailAttr = posAttr;
   }
 
-  // 中央星标
+  // 中央星标 —— 抬高到外圈 halo 之上,不被光晕覆盖
   const gargLabel = createNameSprite('🕳️ Gargantua', '#caa874');
-  gargLabel.position.set(0, 0.95, 0);
-  gargLabel.scale.set(1.6, 0.4, 1);
+  gargLabel.position.set(0, 1.35, 0);
+  gargLabel.scale.set(1.8, 0.45, 1);
   gargantua.add(gargLabel);
 
   // === 虫洞:复用 wormhole tab 的 Fresnel + cubeMap 折射,看起来像"球面透镜" ===
@@ -132,12 +214,13 @@ export async function createBody({ scene, camera }) {
     uniforms: wormholeUniforms,
     side: THREE.FrontSide,
   });
-  const wormhole = new THREE.Mesh(new THREE.SphereGeometry(0.55, 64, 32), wormholeMat);
-  wormhole.position.set(7.8, 0, 0);
+  // 半径从 0.55 提到 0.75 —— 鸟瞰图里虫洞要够大才能"看到",太小会消失在星空里
+  const wormhole = new THREE.Mesh(new THREE.SphereGeometry(0.75, 64, 32), wormholeMat);
+  wormhole.position.set(8.4, 0, 0);
   group.add(wormhole);
   const whLabel = createNameSprite('🌀 虫洞 → 本星系', '#dac4ff');
-  whLabel.position.set(0, 1.1, 0);
-  whLabel.scale.set(2.0, 0.5, 1);
+  whLabel.position.set(0, 1.35, 0);
+  whLabel.scale.set(2.4, 0.6, 1);
   wormhole.add(whLabel);
 
   // === 光照 ===
@@ -153,6 +236,20 @@ export async function createBody({ scene, camera }) {
       ud.theta += ud.omega * 0.016;
       planet.position.x = Math.cos(ud.theta) * ud.orbitR;
       planet.position.z = Math.sin(ud.theta) * ud.orbitR;
+      // 尾迹:右移一格(buffer 里 0 是最老的,TRAIL_LEN-1 是最新的),
+      // 在尾部写入当前行星位置。每帧 O(TRAIL_LEN) 移位,TRAIL_LEN=90 可忽略。
+      const arr = ud.trailPos;
+      for (let i = 0; i < TRAIL_LEN - 1; i++) {
+        const dst = i * 3, src = (i + 1) * 3;
+        arr[dst]     = arr[src];
+        arr[dst + 1] = arr[src + 1];
+        arr[dst + 2] = arr[src + 2];
+      }
+      const tail = (TRAIL_LEN - 1) * 3;
+      arr[tail]     = planet.position.x;
+      arr[tail + 1] = 0.04;  // 与初始化一致,悬浮在盘面之上
+      arr[tail + 2] = planet.position.z;
+      ud.trailAttr.needsUpdate = true;
     }
     wormholeUniforms.uTime.value = t;
   }
@@ -161,8 +258,12 @@ export async function createBody({ scene, camera }) {
     scene.remove(group);
     gargantua.geometry.dispose();
     gargantua.material.dispose();
-    halo.geometry.dispose();
-    halo.material.dispose();
+    photonRing.geometry.dispose();
+    photonRing.material.dispose();
+    midHalo.geometry.dispose();
+    midHalo.material.dispose();
+    outerHalo.geometry.dispose();
+    outerHalo.material.dispose();
     disk.geometry.dispose();
     disk.material.dispose();
     for (const planet of planetMeshes) {
@@ -172,6 +273,10 @@ export async function createBody({ scene, camera }) {
     for (const ring of orbitLines) {
       ring.geometry.dispose();
       ring.material.dispose();
+    }
+    for (const trail of trailLines) {
+      trail.geometry.dispose();
+      trail.material.dispose();
     }
     wormhole.geometry.dispose();
     wormholeMat.dispose();

@@ -26,5 +26,11 @@ export function orbitalState(orbit, t) {
   // perifocal frame
   const x = a * (cosE - e);
   const y = a * Math.sqrt(1 - e * e) * sinE;
-  return [x, y, 0];
+  // Project the perifocal (x, y) onto the ecliptic (X, Z) plane so planets
+  // sit in the same horizontal plane as the orbit rings (rotation.x = -π/2
+  // on the rings puts them in X-Z), the asteroid belt, and the Kuiper
+  // belt. Returning [x, y, 0] instead would put planets in the X-Y plane
+  // (vertical sheet), making them visibly drift away from the rings they
+  // are supposed to be on.
+  return [x, 0, y];
 }

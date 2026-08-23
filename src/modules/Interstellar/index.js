@@ -19,7 +19,9 @@ export async function createInterstellar(el, opts = {}) {
   const scene = new THREE.Scene();
 
   const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 5000);
-  camera.position.set(0, 0, 18);
+  // 默认抬高相机:吸积盘在 XZ 平面(y≈0),从 y=0 看是侧视,
+  // 盘的螺旋自转看不出来。抬到 y=11 后能看到盘面,自转结构清晰可见。
+  camera.position.set(0, 11, 17);
   camera.lookAt(0, 0, 0);
 
   const host = createSceneHost(el, scene, camera, () => {});
@@ -59,7 +61,7 @@ export async function createInterstellar(el, opts = {}) {
 
   async function loadFactory(id) {
     const mod = await import(`./${id}/index.js`);
-    activeFactory = await mod.createBody({ scene, camera, renderer: host.renderer });
+    activeFactory = await mod.createBody({ scene, camera, renderer: host.renderer, controls });
   }
 
   // Per-tab sub-schemas merged on top of BASE_SCHEMA in currentSchema().
@@ -79,9 +81,19 @@ export async function createInterstellar(el, opts = {}) {
       diskBrightness: { min: 0.5, max: 3.0, step: 0.1, label: '吸积盘亮度' },
       lensStrength: { min: 0.5, max: 2.0, step: 0.05, label: '引力透镜' },
       autoOrbit: { label: '自动公转' },
+      // 视角选项 —— 从不同行星所在位置看 Gargantua,展示行星-黑洞空间关系。
+      // 选 orbit = 回到默认环绕;选行星 = 相机移到该行星轨道,看向黑洞;
+      // overview = 相机退到远处俯瞰,三颗行星 + 三条轨道环同框。
+      perspective: { options: ['orbit', 'overview', 'miller', 'mann', 'edmunds'], label: '行星视角' },
     },
     wormhole: {
       distortion: { min: 0, max: 1, step: 0.05, label: '边缘扭曲' },
+      // 视角选项:不同方向看虫洞 —— 球形引力透镜在不同角度的视觉效果差别很大
+      //   · orbit   — 默认环绕,慢慢绕飞 + 球自转
+      //   · front   — 正面直视,看到另一端星系被透镜包围
+      //   · edge    — 侧视/边缘,折射集中在赤道带
+      //   · overview— 远景退到远处,看清虫洞在星际空间中的位置
+      perspective: { options: ['orbit', 'front', 'edge', 'overview'], label: '视角' },
     },
     miller: {
       waveAmplitude: { min: 0, max: 2, step: 0.05, label: '浪高' },
@@ -157,8 +169,21 @@ export async function createInterstellar(el, opts = {}) {
   requestAnimationFrame(frame);
 
   return {
+    // 让 ModuleView 在 await 后读到工厂当前生效的完整 schema
+    // (BASE + 当前 tab 的 sub-schema),用它覆盖静态注册里的 2-key stub。
+    // 否则静态 setMeta 会在 await 边界外的另一个 React 批次里跑,
+    // 拿到 prev=null,直接用 m.schema 把工厂已经注入的 schema 覆盖掉。
+    getCurrentSchema() { return currentSchema(); },
     setSpeed(v) { speed = v; },
-    setZoom(v) { orbitZoom(v); },
+    setZoom(v) {
+      // Gargantua 自己管相机(autoOrbit 开启时禁用 OrbitControls),
+      // 缩放要走工厂的 setParam 让它改 orbitRadius。其他 tab 走 OrbitControls。
+      if (activeTabId === 'gargantua' && activeFactory?.setParam) {
+        activeFactory.setParam('zoom', v);
+      } else {
+        orbitZoom(v);
+      }
+    },
     setActiveTab(id) { tabSwitcher.setActive(id); },
     // Exposed for ModuleView's onParamChange fallback — routes through
     // update() so bloom/speed/zoom keys keep working if anyone calls this

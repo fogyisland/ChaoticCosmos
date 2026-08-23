@@ -2,12 +2,14 @@
 import { useEffect, useRef, useState } from 'react';
 import CosmosLanding from './components/CosmosLanding.jsx';
 import ModuleView from './components/ModuleView.jsx';
+import HelpModal from './components/HelpModal.jsx';
+import { HELP_CONTENT } from './data/helpContent.js';
 
 const MODULES = [
   { id: 'landing', label: '首页', emoji: '✨' },
   { id: 'threebody', label: '三体混沌', emoji: '🪐' },
   { id: 'solar', label: '太阳系', emoji: '🌌' },
-  { id: 'mars', label: '天问着陆', emoji: '🚀' },
+  { id: 'rocket', label: '火箭评估', emoji: '🚀' },
   { id: 'queqiao', label: '鹊桥中继', emoji: '🌙' },
   { id: 'interstellar', label: '星际穿越', emoji: '🕳️' },
 ];
@@ -34,6 +36,12 @@ export default function App() {
     showDiag: true,
     showDirection: false,
   });
+  // Global help modal. Opens on ❓ click in the header (module help) or
+  // the "v1.0 · Build in Public" link (about page). Closes on Escape or
+  // backdrop click. Content is the full HELP_CONTENT entry, not just an
+  // id, so the about page (which is global, not module-scoped) can reuse
+  // the same modal.
+  const [helpContent, setHelpContent] = useState(null);
   // Mobile menu state. The title chip doubles as the menu trigger; on
   // desktop the title is static and the centered bottom nav covers
   // module switching.
@@ -281,6 +289,18 @@ export default function App() {
                   <span className="font-medium">{m.label}</span>
                 </button>
               ))}
+              {/* 移动端补一个"关于"入口 —— 桌面端右上角的"v1.0 · Build
+                  in Public"按钮在移动端被隐藏 (hidden md:inline-block),
+                  否则移动用户无法访问项目说明。 */}
+              <div className="border-t border-white/10 my-1" />
+              <button
+                onClick={() => { setHelpContent(HELP_CONTENT.about); setMenuOpen(false); }}
+                role="menuitem"
+                className="w-full text-left px-3 py-3 flex items-center gap-3 text-sm transition text-white/80 hover:bg-white/10 active:bg-white/15"
+              >
+                <span className="text-lg leading-none">ℹ️</span>
+                <span className="font-medium">关于本项目</span>
+              </button>
             </div>
           )}
         </div>
@@ -303,9 +323,30 @@ export default function App() {
               </button>
             );
           })}
-          <a className="hidden md:inline-block glass-panel px-3 py-2 text-xs text-white/80 ml-1" href="#about">
+          <button
+            onClick={() => setHelpContent(HELP_CONTENT.about)}
+            aria-label="关于本项目"
+            aria-pressed={helpContent === HELP_CONTENT.about}
+            title="关于本项目"
+            className="hidden md:inline-block glass-panel px-3 py-2 text-xs text-white/80 ml-1 hover:text-white transition active:scale-95"
+          >
             v1.0 · Build in Public
-          </a>
+          </button>
+          {/* Global ❓ help button — opens HelpModal with content for the
+              current module (see HELP_CONTENT). Sits next to the recording
+              button so it's always reachable from any module. */}
+          <button
+            onClick={() => setHelpContent(HELP_CONTENT[active])}
+            aria-label="当前模块帮助"
+            aria-pressed={!!helpContent && helpContent !== HELP_CONTENT.about}
+            title="帮助"
+            className={
+              'glass-panel w-9 h-9 flex items-center justify-center text-base leading-none transition active:scale-95 pointer-events-auto ' +
+              (!!helpContent && helpContent !== HELP_CONTENT.about ? 'accent-glow' : 'opacity-70 hover:opacity-100')
+            }
+          >
+            ❓
+          </button>
           <button
             className={
               'glass-panel px-3 py-2 pointer-events-auto active:scale-95 transition flex items-center gap-1.5 ' +
@@ -336,6 +377,14 @@ export default function App() {
           ? <CosmosLanding active={active} onSelect={setActive} />
           : <ModuleView moduleId={active} tbPanels={tbPanels} />}
       </main>
+
+      {/* Global help modal — content is whichever entry was requested
+          (module help via ❓, or HELP_CONTENT.about via the version chip). */}
+      <HelpModal
+        open={!!helpContent}
+        content={helpContent}
+        onClose={() => setHelpContent(null)}
+      />
 
       {/* Recording status banner — top-center, very visible while recording.
           Hidden otherwise so it doesn't clutter the canvas. */}

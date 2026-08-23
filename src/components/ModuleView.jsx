@@ -63,15 +63,47 @@ const loaders = {
       viewable: true,
     };
   },
-  async mars() {
-    const m = await import('../modules/TianwenZhurong/index.js');
+  async rocket() {
+    const m = await import('../modules/RocketLaunch/index.js');
     return {
       schema: {
-        speed: { min: 0.2, max: 5, step: 0.1, label: '时间倍率' },
+        // Selection — lil-gui's labeled dropdown pattern (key=value, value=display)
+        // mirrors planetMode in the ThreeBody loader.
+        targetOrbit:    { options: { '低地球 LEO': 'LEO', '太阳同步 SSO': 'SSO', '地球转移 GTO': 'GTO' }, label: '目标轨道' },
+        // Altitude ranges by orbit type (real-world):
+        //   LEO   200–2000 km    (ISS ~408 km, Starlink ~550 km)
+        //   SSO   500–1000 km    (sun-synchronous, must be near-polar)
+        //   GTO  ~25000–50000 km (apogee ~36000 km for geo-transfer)
+        // The slider's range covers LEO+SSO since GTO altitudes are out
+        // of band — picking GTO clamps altitude to a representative 35786
+        // km apogee (see render.js's applyConfig).
+        altitudeKm:     { min: 200, max: 2000, step: 50, label: '轨道高度 (km)' },
+        launchPad:      { options: { '文昌': 'Wenchang', '酒泉': 'Jiuquan', '太原': 'Taiyuan', '西昌': 'Xichang' }, label: '发射场' },
+        weather:        { options: { '晴朗无风': 'CLEAR', '高空强风': 'WINDY', '雷雨暴风': 'STORM' }, label: '天气' },
+        rocketType:     { options: { 'CZ-5 长征五号': 'cz5', 'CZ-7 长征七号': 'cz7', 'CZ-8 长征八号': 'cz8', 'ZQ-2 朱雀二号': 'zq2', 'Ceres-1 谷神星': 'ceres1' }, label: '火箭型号' },
+        primaryMassKg:  { min: 100, max: 20000, step: 100, label: '主载荷 (kg)' },
+        primaryVolumeM3:{ min: 0.5, max: 80, step: 0.5, label: '主载荷体积 (m³)' },
+        secCount:       { min: 0, max: 12, step: 1, label: '次星数量' },
+        secMassKg:      { min: 1, max: 200, step: 1, label: '次星质量 (kg)' },
+        secEjectSpeed:  { min: 0.1, max: 5, step: 0.1, label: '弹射速度 (m/s)' },
+        // Animation
+        speed: { min: 0, max: 8, step: 0.1, label: '时间速率' },
         zoom: { min: 0.3, max: 4, step: 0.1, label: '视图缩放' },
       },
-      initial: { speed: 1, zoom: 1 },
-      factory: m.createTianwenZhurong,
+      initial: {
+        targetOrbit: 'SSO', altitudeKm: 500, launchPad: 'Wenchang',
+        weather: 'CLEAR', rocketType: 'cz8',
+        primaryMassKg: 1800, primaryVolumeM3: 4.5,
+        secCount: 3, secMassKg: 50, secEjectSpeed: 1.5,
+        speed: 1, zoom: 1,
+      },
+      factory: m.createRocketLaunch,
+      // Show the on-screen pan/rotate/zoom/reset pad. The rocket module
+      // mostly tracks Earth on its own (camera follows Earth as it orbits
+      // the sun), but the pad still helps for manual nudge-orbit and for
+      // users who want explicit +/- zoom buttons in addition to the
+      // slider.
+      pannable: true,
     };
   },
   async queqiao() {
@@ -80,9 +112,26 @@ const loaders = {
       schema: {
         speed: { min: 0, max: 4, step: 0.05, label: '时间速率' },
         zoom: { min: 0.3, max: 4, step: 0.1, label: '视图缩放' },
+        // Earth ↔ Queqiao relay beam (shader-driven flow pulse).
+        eqSpeed: { min: 0, max: 10, step: 0.1, label: '地↔鹊桥 脉冲速度' },
+        eqRepeat: { min: 1, max: 20, step: 1, label: '地↔鹊桥 脉冲密度' },
+        eqWidth: { min: 0.05, max: 0.5, step: 0.01, label: '地↔鹊桥 脉冲宽度' },
+        eqColor: { color: true, label: '地↔鹊桥 链路颜色' },
+        // Queqiao ↔ Chang'e-4 lander beam.
+        qcSpeed: { min: 0, max: 10, step: 0.1, label: '鹊↔嫦四 脉冲速度' },
+        qcRepeat: { min: 1, max: 20, step: 1, label: '鹊↔嫦四 脉冲密度' },
+        qcWidth: { min: 0.05, max: 0.5, step: 0.01, label: '鹊↔嫦四 脉冲宽度' },
+        qcColor: { color: true, label: '鹊↔嫦四 链路颜色' },
       },
-      initial: { speed: 1, zoom: 1 },
+      initial: {
+        speed: 1, zoom: 1,
+        eqSpeed: 2.0, eqRepeat: 6.0, eqWidth: 0.25, eqColor: '#ff5b7c',
+        qcSpeed: 2.5, qcRepeat: 3.0, qcWidth: 0.25, qcColor: '#aef0ff',
+      },
       factory: m.createQueqiaoRelay,
+      // Sun + corona live in the upper-right; park lil-gui on the left so
+      // it doesn't overlap the sun glow.
+      guiPosition: 'top-16 left-3',
     };
   },
   async interstellar() {
@@ -161,23 +210,52 @@ export default function ModuleView({ moduleId, tbPanels }) {
             // keys into `initial` too — otherwise lil-gui crashes with
             // "gui.add failed: value undefined" because values[key] is
             // undefined for every newly-introduced slider/dropdown.
-            onSchemaChange: (s) => setMeta((prev) => {
-              if (!prev) return prev;
-              const merged = { ...prev.initial };
-              for (const [k, cfg] of Object.entries(s)) {
-                if (merged[k] === undefined) {
-                  if (cfg.options) merged[k] = cfg.options[0];
-                  else if (cfg.min !== undefined) merged[k] = cfg.min;
-                  else merged[k] = false; // boolean checkbox
+            onSchemaChange: (s) => {
+              setMeta((prev) => {
+                if (!prev) return prev;
+                const merged = { ...prev.initial };
+                for (const [k, cfg] of Object.entries(s)) {
+                  if (merged[k] === undefined) {
+                    if (cfg.options) merged[k] = cfg.options[0];
+                    else if (cfg.min !== undefined) merged[k] = cfg.min;
+                    else merged[k] = false; // boolean checkbox
+                  }
                 }
-              }
-              return { ...prev, schema: s, initial: merged };
-            }),
+                return { ...prev, schema: s, initial: merged };
+              });
+            },
           }
         : {};
-      ctrl = m.factory(mountRef.current, factoryOpts);
+      // Interstellar's factory is async; sync factories also work with await.
+      ctrl = await m.factory(mountRef.current, factoryOpts);
+      if (cancelled || !mountRef.current) {
+        // Module unmounted during async load — dispose to avoid leak.
+        ctrl?.dispose?.();
+        return;
+      }
       ctrlRef.current = ctrl;
-      setMeta({ schema: m.schema, initial: m.initial, pannable: m.pannable, viewable: m.viewable });
+      // Interstellar 的 schema 是动态的(根据当前 tab 切换 BASE + sub),
+      // 静态 m.schema 只是 speed+zoom 两个 key。工厂在内部已经调过
+      // onSchemaChange(currentSchema()) 注入了完整 schema,但那是在 await
+      // 边界的另一侧,React 不会跨 await 合并批次,我们的 setMeta 拿到的
+      // prev 是 await 前的状态(null),即使 spread 也会丢掉 schema。
+      // 这里改用工厂暴露的 getCurrentSchema() 直接读取当前完整的 schema,
+      // 等同于跳过静态 m.schema。
+      const schema = ctrl.getCurrentSchema ? ctrl.getCurrentSchema() : m.schema;
+      const initial = ctrl.getCurrentSchema ? Object.fromEntries(
+        Object.entries(schema).map(([k, cfg]) => {
+          if (cfg.options) return [k, cfg.options[0]];
+          if (cfg.min !== undefined) return [k, cfg.min];
+          return [k, false];
+        })
+      ) : m.initial;
+      setMeta({
+        schema,
+        initial,
+        pannable: m.pannable,
+        viewable: m.viewable,
+        guiPosition: m.guiPosition,
+      });
       setStarted(!!ctrl.isStarted?.());
       // threebody: poll the started flag so the button label can reflect
       // the post-reset idle state.
@@ -307,7 +385,7 @@ export default function ModuleView({ moduleId, tbPanels }) {
       <div
         ref={mountRef}
         className={
-          'absolute inset-0 transition-opacity duration-500 ' +
+          'absolute inset-0 transition-opacity duration-500 canvas-host ' +
           (show ? 'opacity-100' : 'opacity-0')
         }
       />
@@ -327,7 +405,7 @@ export default function ModuleView({ moduleId, tbPanels }) {
           {started ? '重置' : '开始'}
         </button>
       )}
-      {meta?.pannable && tbPanels?.showDirection !== false && (
+      {meta?.pannable && (
         <ViewerPad
           isMobile={isMobile}
           onPan={pan}
@@ -349,6 +427,7 @@ export default function ModuleView({ moduleId, tbPanels }) {
           schema={meta.schema}
           values={paramValues}
           onChange={onParamChange}
+          position={meta.guiPosition}
         />
       )}
     </div>

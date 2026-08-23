@@ -2,12 +2,18 @@
 import * as THREE from 'three';
 import { makeDesertSphere } from './terrain.js';
 import { makeDustParticles, driftDust, followCamera } from './dust.js';
+import { createGargantuaSkySprite } from '../shared/gargantuaSky.js';
+import { createPlanetSkySprite } from '../shared/planetSky.js';
+import { createNameSprite } from '../../_shared/nameSprite.js';
 
 export async function createBody({ scene, camera, renderer }) {
   const uniforms = {
     uHeight: { value: 0.2 },
-    uSandColor: { value: new THREE.Color(0xc89060) },
-    uDarkColor: { value: new THREE.Color(0x6a4a30) },
+    uSandColor: { value: new THREE.Color(0xc89060) },     // 黄沙主色
+    uDarkColor: { value: new THREE.Color(0x6a4a30) },     // 谷底暗岩
+    uRockColor: { value: new THREE.Color(0xe5b585) },     // 山顶亮岩
+    uOasisColor: { value: new THREE.Color(0x4a7858) },    // 绿洲(深绿 + 一点蓝)
+    uHazeColor: { value: new THREE.Color(0xd49060) },     // 大气霾(沙尘橙红)
     uLightDir: { value: new THREE.Vector3(1, 1, 0.5).normalize() },
   };
 
@@ -17,8 +23,46 @@ export async function createBody({ scene, camera, renderer }) {
   const dust = makeDustParticles(5000);
   scene.add(dust);
 
-  camera.position.set(0, 1.5, 6);
+  // Pulled back from (0, 1.5, 6) so the planet doesn't fill the view —
+  // sky needs to be visible for Gargantua to appear in Edmunds' frame.
+  camera.position.set(0, 2.5, 11);
   camera.lookAt(0, 0, 0);
+
+  // Edmunds is the farthest planet (~43 Rs) — Gargantua appears as a
+  // small ~2.6° spec in the sky. Scale derived from orbital distance
+  // so the relative size across the three planet views is correct.
+  const gargantuaSprite = createGargantuaSkySprite(
+    new THREE.Vector3(5, 3, -16),
+    camera,
+    43.69,
+  );
+  scene.add(gargantuaSprite);
+
+  // 另外两颗行星 —— Edmunds 离黑洞最远 (~43 Rs),看黑洞已经是个小点,
+  // 同理米勒和曼恩也是夜空里的两颗亮星。
+  //
+  // 位置布局:相机在 (0, 2.5, 11) FOV 50°(竖直半角 25°)。
+  // 之前 y=8.5/7.0 算下来竖直角 26.3° / 23.9° —— 米勒刚好处在
+  // FOV 边缘外面被裁掉了,曼恩在边缘上不明显。降到 y=5/4.5 后
+  // 竖直角降到 20° / 19°,稳稳落在视野里,刚好压在沙漠行星轮廓
+  // 上方的天空中。同时 scale 0.9→2.8 让它们读起来是"夜空中的
+  // 小星体"而不是"被星场淹没的几个像素"。
+  const edmundsOtherPlanets = [
+    { name: '🌊 米勒星', color: 0x4a9adf, pos: new THREE.Vector3(4.5, 5.0, -8) },
+    { name: '❄️ 曼恩星', color: 0xd0e8f8, pos: new THREE.Vector3(-5.5, 4.5, -7) },
+  ];
+  const edmundsPlanetSprites = edmundsOtherPlanets.map((cfg) => {
+    const sprite = createPlanetSkySprite(cfg.color, cfg.pos, 2.8);
+    scene.add(sprite);
+    // 名字标签贴到 sprite 头顶 —— 跟系统 tab 行星名一致,方便跨场景
+    // 把同一颗星对上号。Label 也是 Sprite,挂到 planetSprite 下,跟随
+    // 移动时不会偏移。
+    const label = createNameSprite(cfg.name, '#dfe8f5');
+    label.position.set(0, 1.4, 0);
+    label.scale.set(4.0, 1.0, 1);
+    sprite.add(label);
+    return sprite;
+  });
 
   function render(t) {
     // 沙尘跟随相机(始终在视野周围)
@@ -42,6 +86,19 @@ export async function createBody({ scene, camera, renderer }) {
     sphere.material.dispose();
     dust.geometry.dispose();
     dust.material.dispose();
+    scene.remove(gargantuaSprite);
+    gargantuaSprite.material.dispose();
+    gargantuaSprite.userData.texture.dispose();
+    for (const sprite of edmundsPlanetSprites) {
+      scene.remove(sprite);
+      sprite.material.dispose();
+      sprite.userData.texture.dispose();
+      // 子标签是 planetSprite 的子节点,dispose 子级要单独走
+      for (const child of sprite.children) {
+        child.material?.dispose?.();
+        child.userData?.texture?.dispose?.();
+      }
+    }
   }
 
   return { render, dispose, setParam };

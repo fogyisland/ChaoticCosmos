@@ -1,6 +1,15 @@
 import { createSolarSystemRenderer } from './render.js';
 import { positionsAt } from './orbits.js';
 
+// Slider semantics: speed=1 → 10 days of simulation per real-time second.
+// At the original 1 year/sec at speed=1 Earth lapped the sun once every
+// second, far too fast to observe orbital motion. The Kepler solver
+// expects t in years, so we convert the (days/sec) slider value to
+// (years/sec) via DAYS_PER_YEAR before incrementing t.
+const DAYS_PER_YEAR = 365.25;
+const SIM_DAYS_PER_SLIDER_UNIT = 10;
+const SIM_YEARS_PER_SEC_PER_SLIDER_UNIT = SIM_DAYS_PER_SLIDER_UNIT / DAYS_PER_YEAR;
+
 export function createSolarSystem(el) {
   const r = createSolarSystemRenderer(el);
   let t = 0;
@@ -10,7 +19,7 @@ export function createSolarSystem(el) {
   const frame = (now) => {
     const dt = (now - last) / 1000;
     last = now;
-    t += dt * speed;
+    t += dt * speed * SIM_YEARS_PER_SEC_PER_SLIDER_UNIT;
     r.render(positionsAt(t, 1), t);
     raf = requestAnimationFrame(frame);
   };
@@ -19,6 +28,13 @@ export function createSolarSystem(el) {
     setSpeed(v) { speed = v; },
     setCutDepth(d) { r.setCutDepth(d); },
     setZoom(v) { r.setZoom(v); },
+    setOrbitMode(mode) { r.setOrbitMode(mode); },
+    setShowPlanetNames(show) { r.setShowPlanetNames(show); },
+    pan(dx, dy) { r.pan(dx, dy); },
+    rotateY(rad) { r.rotateY(rad); },
+    resetView() { r.resetView(); },
+    flyTo(name) { return r.flyTo(name); },
+    setAutoRotate(v) { r.setAutoRotate(v); },
     dispose() { cancelAnimationFrame(raf); r.dispose(); },
   };
 }

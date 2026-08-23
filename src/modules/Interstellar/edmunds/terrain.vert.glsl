@@ -2,6 +2,8 @@
 varying vec3 vWorldPos;
 varying vec3 vNormal;
 varying float vElevation;
+varying float vMacro;     // 大尺度噪声,用于地形分区
+varying float vMoisture;  // 湿度噪声,用于"绿洲 vs 沙漠"
 uniform float uHeight;
 
 float hash(vec2 p) {
@@ -25,10 +27,15 @@ float fbm(vec2 p) {
 
 void main() {
   vec3 p = position;
-  // 沙漠地形:频率更高,更崎岖
-  float h = fbm(p.xz * 1.2 + p.y * 1.0) * uHeight;
+  // 大尺度分区:用低频噪声决定"哪里是平原 / 山地"
+  float macro = fbm(uv * 1.5);
+  // 中频叠加 macro → 山脊与平原的边界不那么规则
+  float h = fbm(uv * 2.5 + macro) * uHeight;
   p += normal * h;
   vElevation = h;
+  vMacro = macro;
+  // 独立湿度通道(种子偏移避免与地形相关),用于"少数绿洲"
+  vMoisture = fbm(uv * 1.2 + vec2(7.3, 11.8));
 
   float eps = 0.05;
   vec3 px = position + vec3(eps, 0, 0);
