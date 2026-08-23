@@ -50,6 +50,11 @@ export async function createInterstellar(el, opts = {}) {
   let activeTabId = TABS[0].id;
   let activeFactory = null;
   let speed = 1;
+  // isPlaying + simT 让"暂停"真的冻结动画:暂停时 simT 不再增加,
+  // 所有依赖 t 的工厂(miller 浪、gargantua 镜头自转、system BH 呼吸)
+  // 都停在最后一帧。切回 play 时 last 重置,避免大 dt 导致跳帧。
+  let isPlaying = true;
+  let simT = 0;
   let last = performance.now();
   // Bloom state — kept here so the lil-gui schema can rebuild without
   // resetting the user's chosen values when they switch tabs.
@@ -61,7 +66,20 @@ export async function createInterstellar(el, opts = {}) {
 
   async function loadFactory(id) {
     const mod = await import(`./${id}/index.js`);
-    activeFactory = await mod.createBody({ scene, camera, renderer: host.renderer, controls });
+    activeFactory = await mod.createBody({
+      scene, camera, renderer: host.renderer, controls,
+      // 系统 tab 用 onSwitchTab 触发"飞向表面 → 切 tab"流程;
+      // skipTween 让 tabSwitcher 跳过 2 秒默认补间,因为调用方已经自己把
+      // 镜头补到目标预设了。
+      onSwitchTab: (id, opts) => tabSwitcher.setActive(id, opts),
+      // 系统 tab 的时间控制条直接调模块级 speed / isPlaying
+      setSpeed: (v) => { speed = v; },
+      setPlaying: (b) => {
+        if (b && !isPlaying) last = performance.now();
+        isPlaying = b;
+      },
+      getSpeed: () => speed,
+    });
   }
 
   // Per-tab sub-schemas merged on top of BASE_SCHEMA in currentSchema().
@@ -161,7 +179,10 @@ export async function createInterstellar(el, opts = {}) {
   const frame = (now) => {
     const dt = (now - last) / 1000;
     last = now;
-    activeFactory?.render?.(performance.now() / 1000 * speed);
+    // 累加而非 wall-clock:暂停时 simT 不变,resume 从原值继续,
+    // 速度改变也不会让行星突然"跳"到新的轨道位置。
+    if (isPlaying) simT += dt * speed;
+    activeFactory?.render?.(simT);
     controls.update();
     fx.render();
     requestAnimationFrame(frame);
@@ -175,6 +196,10 @@ export async function createInterstellar(el, opts = {}) {
     // 拿到 prev=null,直接用 m.schema 把工厂已经注入的 schema 覆盖掉。
     getCurrentSchema() { return currentSchema(); },
     setSpeed(v) { speed = v; },
+    setPlaying(b) {
+      if (b && !isPlaying) last = performance.now();
+      isPlaying = b;
+    },
     setZoom(v) {
       // Gargantua 自己管相机(autoOrbit 开启时禁用 OrbitControls),
       // 缩放要走工厂的 setParam 让它改 orbitRadius。其他 tab 走 OrbitControls。

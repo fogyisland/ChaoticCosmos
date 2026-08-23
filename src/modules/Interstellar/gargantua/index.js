@@ -58,23 +58,32 @@ export async function createBody({ scene, camera, renderer, controls }) {
   //   · 米勒星(Miller)极靠近黑洞 —— 时间膨胀 1 小时 = 地球 7 年,基本贴 ISCO
   //   · 曼恩星(Mann)中等距离 —— 仍在吸积盘外缘可观测的轨道上
   //   · 爱德蒙斯星(Edmunds)位于虫洞另一端,远离黑洞
-  // 三个位置在盘面不同高度 / 倾角上,展示黑洞相对行星的空间关系。
-  // 行星半径设为 0.35,远小于黑洞影子,确保从行星位置看出去黑洞仍是主角。
+  // 行星全部放在吸积盘平面 (y=0),跟系统 tab 一致 —— 之前 y=1.5/4/-1
+  // 的任意垂直偏移让三条轨道环悬浮在不同高度,既物理上不对,视觉上也乱。
+  //
+  // 开普勒第三定律 ω ∝ r^-1.5:让米勒 30 秒一圈(视觉够快但不糊),
+  // 曼恩 ~120s,爱德蒙斯 ~240s。挂在 mesh.userData 上,render 里
+  // 根据 simT 算出角度。
   const PLANET_VIEWS = {
     miller: {
-      pos: new THREE.Vector3(11, 1.5, 0),
+      pos: new THREE.Vector3(11, 0, 0),
       color: 0x4a8eb0,
       label: '🌊 米勒星',
+      omega: (2 * Math.PI) / 30,  // 30s/圈
     },
     mann: {
-      pos: new THREE.Vector3(0, 4, -28),
+      pos: new THREE.Vector3(0, 0, -28),
       color: 0xc0d8e8,
       label: '❄️ 曼恩星',
+      // ω ∝ r^-1.5 → r=28 是 r=11 的 2.55×,所以 ω 是 0.39× → ~77s 实际
+      omega: (2 * Math.PI) / 77,
     },
     edmunds: {
-      pos: new THREE.Vector3(-42, -1, -12),
+      pos: new THREE.Vector3(-42, 0, -12),
       color: 0xb38a5a,
       label: '🏜️ 爱德蒙斯星',
+      // r=43.7 → ω 是米勒的 0.135× → ~222s
+      omega: (2 * Math.PI) / 222,
     },
   };
   // 每颗行星放一个 MeshBasicMaterial 小球体。orbit 模式下也可见
@@ -86,13 +95,21 @@ export async function createBody({ scene, camera, renderer, controls }) {
     const geo = new THREE.SphereGeometry(0.55, 32, 32);
     const mat = new THREE.MeshBasicMaterial({ color: info.color, transparent: true, opacity: 0.55 });
     const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.copy(info.pos);
+    // 预计算轨道半径 + 起始角(从 pos 派生)—— render 时直接用,不用每帧 atan2
+    const radius = Math.sqrt(info.pos.x ** 2 + info.pos.z ** 2);
+    const startAngle = Math.atan2(info.pos.z, info.pos.x);
+    mesh.userData = { radius, startAngle, omega: info.omega };
+    mesh.position.set(
+      Math.cos(startAngle) * radius,
+      0,
+      Math.sin(startAngle) * radius,
+    );
     mesh.visible = true;  // 默认 orbit 模式可见
     scene.add(mesh);
     planetMeshes[id] = mesh;
   }
 
-  // 每颗行星的轨道环 —— 用 Line 在行星 y 高度的 XZ 平面画一圈细线,
+  // 每颗行星的轨道环 —— 在吸积盘平面 (y=0) 画一圈细线,
   // 直观展示行星-黑洞的空间布局。当前行星轨道环高亮,其他半透明。
   const orbitRings = {};
   for (const [id, info] of Object.entries(PLANET_VIEWS)) {
@@ -106,7 +123,7 @@ export async function createBody({ scene, camera, renderer, controls }) {
     const geo = new THREE.BufferGeometry().setFromPoints(pts);
     const mat = new THREE.LineBasicMaterial({ color: info.color, transparent: true, opacity: 0.5 });
     const ring = new THREE.Line(geo, mat);
-    ring.position.y = info.pos.y;
+    ring.position.y = 0;  // 吸积盘平面,之前用 info.pos.y 会被任意垂直偏移带偏
     ring.visible = false;
     scene.add(ring);
     orbitRings[id] = ring;
@@ -170,13 +187,35 @@ export async function createBody({ scene, camera, renderer, controls }) {
       camera.position.y = orbitBaseY + Math.sin(orbitAngle * 0.6) * 2.0;
       camera.lookAt(0, 0, 0);
     }
-    // 行星视角:每帧把 camera 平滑拉向 planetViewTarget。
-    // blend 累加直到 1.0 完成过渡,期间 autoOrbit 已经为 false,所以不会
-    // 互相覆盖。完成过渡后保持静止 —— 用户可拖拽,松手后由 orbitAngle
-    // 重置逻辑(见 onPointerUp)接管。
+    // === 行星公转 ===
+    // 每帧根据开普勒角速度算新位置 —— 行星现在跟系统 tab 一样会动,
+    // 而不是钉死在初始点上。use `t` (累积 simT) 而不是 wall-clock,
+    // 这样暂停时行星也停。
+    for (const mesh of Object.values(planetMeshes)) {
+      const ud = mesh.userData;
+      const angle = ud.startAngle + t * ud.omega;
+      mesh.position.x = Math.cos(angle) * ud.radius;
+      mesh.position.z = Math.sin(angle) * ud.radius;
+      mesh.position.y = 0;
+    }
+    // 行星视角:相机每帧根据当前行星位置重算 target,然后 lerp/blend。
+    // 行星在动,所以 target 也每帧移动 —— "站在行星上看黑洞" 的感觉。
+    if (PLANET_VIEWS[perspective]) {
+      const planetMesh = planetMeshes[perspective];
+      const planetPos = planetMesh.position;
+      const planetDist = Math.sqrt(planetPos.x * planetPos.x + planetPos.z * planetPos.z);
+      const dir = new THREE.Vector3(planetPos.x, 0, planetPos.z).normalize();
+      const offset = dir.multiplyScalar(planetDist * 0.25);
+      offset.y += planetDist * 0.08;
+      planetViewTarget.copy(planetPos).add(offset);
+    }
     if (planetViewBlend < 1) {
       planetViewBlend = Math.min(1, planetViewBlend + 0.04);
       camera.position.lerp(planetViewTarget, planetViewBlend);
+      camera.lookAt(0, 0, 0);
+    } else if (PLANET_VIEWS[perspective]) {
+      // 行星视角下:行星在动,相机也要跟着 —— 直接复制 target 位置。
+      camera.position.copy(planetViewTarget);
       camera.lookAt(0, 0, 0);
     }
     uniforms.uCameraPos.value.copy(camera.position);

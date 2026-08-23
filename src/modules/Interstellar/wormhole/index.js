@@ -5,6 +5,7 @@ import { createStarfieldCubeMap } from '../shared/starfield.js';
 import { createGargantuaSkySprite } from '../shared/gargantuaSky.js';
 import { createPlanetSkySprite } from '../shared/planetSky.js';
 import { createNameSprite } from '../../_shared/nameSprite.js';
+import { bindOrbit, planetKeyFromName } from '../shared/orbitMotion.js';
 
 export async function createBody({ scene, camera, renderer, controls }) {
   const uniforms = {
@@ -50,7 +51,9 @@ export async function createBody({ scene, camera, renderer, controls }) {
     label.position.set(0, -0.55, 0);
     label.scale.set(1.0, 0.25, 1);
     sprite.add(label);
-    return sprite;
+    // 行星公转 —— 围绕 Gargantua sprite 的圆周轨道,起始半径/角度
+    // 从 cfg.pos 派生。render 时由 orb.update(t) 更新位置。
+    return bindOrbit(sprite, gargantuaSprite.position, planetKeyFromName(cfg.name));
   });
 
   // === 视角预设 ===
@@ -130,6 +133,10 @@ export async function createBody({ scene, camera, renderer, controls }) {
   function render(t) {
     uniforms.uTime.value = t;
 
+    // 3 颗行星绕 Gargantua 公转 —— 起始半径/角度从 cfg.pos 派生,
+    // render 时由 orb.update(t) 更新位置。
+    for (const orb of planetSprites) orb.update(t);
+
     if (perspective === 'orbit') {
       // 拖拽期间让 OrbitControls 接管,松手后从当前位置接回 orbitAngle。
       if (!dragging) {
@@ -179,10 +186,10 @@ export async function createBody({ scene, camera, renderer, controls }) {
     scene.remove(gargantuaSprite);
     gargantuaSprite.material.dispose();
     gargantuaSprite.userData.texture.dispose();
-    for (const sprite of planetSprites) {
-      scene.remove(sprite);
-      sprite.material.dispose();
-      sprite.userData.texture.dispose();
+    for (const orb of planetSprites) {
+      scene.remove(orb.sprite);
+      orb.sprite.material.dispose();
+      orb.sprite.userData.texture.dispose();
     }
     uniforms.uBackgroundCube.value.dispose();
     renderer.domElement.removeEventListener('wheel', onWheel);

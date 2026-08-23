@@ -7,6 +7,10 @@ import { makeOceanSphere } from './ocean.js';
 import { createStarfieldCubeMap } from '../shared/starfield.js';
 import { createGargantuaSkySprite } from '../shared/gargantuaSky.js';
 import { createPlanetSkySprite } from '../shared/planetSky.js';
+import { bindOrbit, planetKeyFromName } from '../shared/orbitMotion.js';
+import { createContextBanner } from '../shared/contextBanner.js';
+import { TAB_CAMERAS } from '../shared/cameraPresets.js';
+import { createNameSprite } from '../../_shared/nameSprite.js';
 
 export async function createBody({ scene, camera, renderer }) {
   // Default tidal direction: +X (Gargantua is over there). The user can
@@ -59,6 +63,10 @@ export async function createBody({ scene, camera, renderer }) {
   // 物理上曼恩 (~28 Rs) 在黑洞外侧,爱德蒙斯 (~43 Rs) 更远。
   // 这里只放艺术化的小光点,表示"夜空里还能看到这两颗",不严格按轨道几何摆。
   // 位置散落在 Gargantua 周围,避免被行星球体遮挡(NDC 必须显著偏离中心)。
+  //
+  // 行星公转:bindOrbit 把 sprite 绑到围绕 Gargantua 的圆周轨道上,
+  // 起始半径/角度从 sprite 当前位置派生,运行时由 render(t) 调用
+  // orb.update(t) 更新位置。Miller 自己不在数组里 (我们在 Miller 表面)。
   const millerOtherPlanets = [
     { name: '曼恩', color: 0xc6e8f0, pos: new THREE.Vector3(-6, 4, -18) },
     { name: '爱德蒙斯', color: 0xc8895a, pos: new THREE.Vector3(10, -2, -16) },
@@ -66,7 +74,14 @@ export async function createBody({ scene, camera, renderer }) {
   const millerPlanetSprites = millerOtherPlanets.map((cfg) => {
     const sprite = createPlanetSkySprite(cfg.color, cfg.pos);
     scene.add(sprite);
-    return sprite;
+    // 行星名字标签 —— sprite 父 scale=0.9,所以 label 用 (1.6, 1.7, 1)
+    // 使 world scale ≈ 1.4 宽 / 1.5 高(刚好够"米勒星"三个字读清),
+    // 不会像 Edmunds 那样被父 scale 放大到覆盖 body。
+    const label = createNameSprite(cfg.name, '#dfe8f5');
+    label.position.set(0, 1.7, 0);
+    label.scale.set(1.6, 1.7, 1);
+    sprite.add(label);
+    return bindOrbit(sprite, gargantuaSprite.position, planetKeyFromName(cfg.name));
   });
 
   // Miller's planet is tidally locked — no planet spin. Visible motion
@@ -75,13 +90,18 @@ export async function createBody({ scene, camera, renderer }) {
   // on screen — comfortable framing for the iconic "wall on the horizon"
   // silhouette. Slight Y offset (3) looks down on the planet so the wave
   // silhouette reads as a curved wall, not a flat stripe.
-  camera.position.set(0, 3, 14);
-  camera.lookAt(0, 0, 0);
+  const cam = TAB_CAMERAS.miller;
+  camera.position.set(cam.pos[0], cam.pos[1], cam.pos[2]);
+  camera.lookAt(cam.target[0], cam.target[1], cam.target[2]);
+
+  // 顶部 context banner —— 显示"你现在在 🌊 米勒星"
+  const banner = createContextBanner(renderer, '🌊', '米勒星');
 
   let waveSpeedMul = 1;
 
   function render(t) {
     uniforms.uTime.value = t * waveSpeedMul;
+    for (const orb of millerPlanetSprites) orb.update(t);
   }
 
   function setParam(k, v) {
@@ -104,12 +124,17 @@ export async function createBody({ scene, camera, renderer }) {
     scene.remove(gargantuaSprite);
     gargantuaSprite.material.dispose();
     gargantuaSprite.userData.texture.dispose();
-    for (const sprite of millerPlanetSprites) {
-      scene.remove(sprite);
-      sprite.material.dispose();
-      sprite.userData.texture.dispose();
+    for (const orb of millerPlanetSprites) {
+      scene.remove(orb.sprite);
+      orb.sprite.material.dispose();
+      orb.sprite.userData.texture.dispose();
+      // label 是 sprite 的子节点,dispose 单独走
+      for (const child of orb.sprite.children) {
+        child.material?.dispose?.();
+      }
     }
     uniforms.uBackground.value.dispose();
+    banner.dispose();
   }
 
   return { render, dispose, setParam };

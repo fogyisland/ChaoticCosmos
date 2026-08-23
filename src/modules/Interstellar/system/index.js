@@ -10,6 +10,8 @@
 import * as THREE from 'three';
 import { createNameSprite } from '../../_shared/nameSprite.js';
 import fragSrc from '../wormhole/wormhole.frag.glsl?raw';
+import { TAB_CAMERAS } from '../shared/cameraPresets.js';
+import { tween } from '../../../utils/tween.js';
 
 // 行星轨道半径 + 角速度 + 颜色 + 名字 + 半径
 // 角速度按 1/r 比例粗略模拟开普勒:"越近转得越快"
@@ -35,10 +37,11 @@ const SPHERE_VERT = `
   }
 `;
 
-export async function createBody({ scene, camera, controls }) {
+export async function createBody({ scene, camera, renderer, controls, onSwitchTab, setSpeed, setPlaying, getSpeed }) {
   // 接近水平的视角,让吸积盘呈一条横带 —— Interstellar 标志性构图
-  camera.position.set(0, 2.4, 12);
-  camera.lookAt(0, 0, 0);
+  const cam = TAB_CAMERAS.system;
+  camera.position.set(cam.pos[0], cam.pos[1], cam.pos[2]);
+  camera.lookAt(cam.target[0], cam.target[1], cam.target[2]);
 
   // === OrbitControls:全景图必须能转/缩/平 ===
   // 系统 tab 没有自己的 auto-orbit,OrbitControls 全权处理相机。
@@ -88,6 +91,10 @@ export async function createBody({ scene, camera, controls }) {
 
   // === 吸积盘 —— 大平 RingGeometry,横贯画面 ===
   // 用 vertex color 做"内圈热→外圈冷"的色温渐变,呼应 gargantua tab 的色逻辑
+  //
+  // 包一层 diskGroup —— 直接 rotate.disk.rotation.z 会跟 disk.rotation.x 的
+  // -PI/2 一起被 Euler 顺序影响,不如绕 Y 轴旋 group 干净(吸积盘的"自转"
+  // 就是绕中心轴垂直盘面,即世界 Y 轴)。
   const diskGeo = new THREE.RingGeometry(0.7, 2.0, 96, 1);
   // RingGeometry 的 vertex 顺序:内圈一组、外圈一组;基于半径上色
   const positions = diskGeo.attributes.position;
@@ -112,7 +119,9 @@ export async function createBody({ scene, camera, controls }) {
     }),
   );
   disk.rotation.x = -Math.PI / 2;
-  group.add(disk);
+  const diskGroup = new THREE.Group();
+  diskGroup.add(disk);
+  group.add(diskGroup);
 
   // === 轨道环 + 行星 ===
   const planetMeshes = [];
@@ -230,10 +239,88 @@ export async function createBody({ scene, camera, controls }) {
   dir.position.set(2, 4, 3);
   scene.add(dir);
 
+  // === 点击行星 → 飞向表面 → 切 tab ===
+  // 用户在系统 tab 点行星(或左侧卡片):相机 1.5 秒补间到目标行星的
+  // TAB_CAMERAS 预设位置,然后调 onSwitchTab 切到对应 tab —— 因为我们
+  // 已经把相机补到位,tabSwitcher 那边要传 {skipTween: true} 跳过它的
+  // 默认 2 秒绕路补间,否则飞到位后镜头会被弹回再重新去。
+  //
+  // OrbitControls 在飞的过程中禁用,避免它和我们的相机赋值打架;
+  // 飞完恢复。新 tab 加载时会重新配置 controls。
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  let flying = false;
+
+  function flyToPlanet(planetId) {
+    const target = TAB_CAMERAS[planetId];
+    if (!target || flying) return;
+    flying = true;
+    if (controls) controls.enabled = false;
+
+    const from = { x: camera.position.x, y: camera.position.y, z: camera.position.z };
+    const to = { x: target.pos[0], y: target.pos[1], z: target.pos[2] };
+    tween(from, to, 1.5, (p) => {
+      camera.position.set(p.x, p.y, p.z);
+      camera.lookAt(target.target[0], target.target[1], target.target[2]);
+    }, () => {
+      flying = false;
+      if (controls) controls.enabled = true;
+      onSwitchTab?.(planetId, { skipTween: true });
+    });
+  }
+
+  function onCanvasPointerDown(e) {
+    if (flying) return;
+    // 只响应鼠标左键 / 单指触摸 —— 鼠标右键是 OrbitControls 的 pan
+    if (e.button !== undefined && e.button !== 0) return;
+    const rect = renderer.domElement.getBoundingClientRect();
+    pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(planetMeshes);
+    if (hits.length > 0) {
+      flyToPlanet(hits[0].object.userData.id);
+    }
+  }
+  renderer.domElement.addEventListener('pointerdown', onCanvasPointerDown);
+
+  // === 左侧信息面板 + 底部时间控制 ===
+  // 挂到 renderer.domElement 的父容器上(同 contextBanner 的模式)
+  const hostEl = renderer.domElement.parentElement;
+
+  const infoPanel = createInfoPanel({ onPlanetClick: flyToPlanet });
+  hostEl?.appendChild(infoPanel.el);
+
+  const timeBar = createTimeBar({
+    onToggle: (playing) => setPlaying?.(playing),
+    onSpeed: (s) => setSpeed?.(s),
+    initialSpeed: getSpeed?.() ?? 1,
+  });
+  hostEl?.appendChild(timeBar.el);
+
+  // === 动画循环 ===
+  // 用 dt 而不是 hardcode 的 0.016:暂停时 simT 冻结,dt≈0,
+  // 行星公转 / 吸积盘自转 全部停下来,而不是"看不见的 t 停了
+  // 但每帧仍 +0.016"这种自相矛盾的状态。
+  let lastRenderT = 0;
   function render(t) {
+    const dt = Math.min(0.1, t - lastRenderT);
+    lastRenderT = t;
+
+    // === 黑洞呼吸 + 吸积盘自转 ===
+    // 盘以 ~0.4 rad/s 慢慢转,跟电影里黑洞缓慢转动的视觉节奏匹配
+    // (太快像风扇,太慢像静止)。
+    // 光子环 / 中圈 / 外圈 用 sin 错相位脉冲,营造"吸积盘动态光"。
+    diskGroup.rotation.y += 0.4 * dt;
+    photonRing.material.opacity = 0.92 + Math.sin(t * 1.5) * 0.06;
+    midHalo.material.opacity    = 0.55 + Math.sin(t * 1.5 + 1.0) * 0.08;
+    outerHalo.material.opacity  = 0.25 + Math.sin(t * 1.5 + 2.0) * 0.05;
+    // 微小径向脉动 —— 像吸积盘内沿的高频闪烁
+    photonRing.scale.setScalar(1.0 + Math.sin(t * 2.3) * 0.018);
+
     for (const planet of planetMeshes) {
       const ud = planet.userData;
-      ud.theta += ud.omega * 0.016;
+      ud.theta += ud.omega * dt;
       planet.position.x = Math.cos(ud.theta) * ud.orbitR;
       planet.position.z = Math.sin(ud.theta) * ud.orbitR;
       // 尾迹:右移一格(buffer 里 0 是最老的,TRAIL_LEN-1 是最新的),
@@ -255,6 +342,9 @@ export async function createBody({ scene, camera, controls }) {
   }
 
   function dispose() {
+    renderer.domElement.removeEventListener('pointerdown', onCanvasPointerDown);
+    infoPanel.dispose();
+    timeBar.dispose();
     scene.remove(group);
     gargantua.geometry.dispose();
     gargantua.material.dispose();
@@ -317,4 +407,212 @@ function createLocalStars(size) {
   cubeTex.needsUpdate = true;
   cubeTex.colorSpace = THREE.SRGBColorSpace;
   return cubeTex;
+}
+
+// === 左侧信息面板 ===
+// 3 张行星卡片 + 距 Gargantua + 时间膨胀数据,点击触发 flyToPlanet
+// (跟点击行星球体是同一条路径,UI 入口 + 3D 入口共用一个出口)。
+//
+// 桌面竖直居中;移动端断点 767px 以下压成顶部一行,跟 tab bar 错开。
+function createInfoPanel({ onPlanetClick }) {
+  const el = document.createElement('div');
+  el.style.cssText = `
+    position: absolute; left: 16px; top: 50%; transform: translateY(-50%);
+    z-index: 18; display: flex; flex-direction: column; gap: 10px;
+    font: 12px/1.4 -apple-system, system-ui, "PingFang SC", sans-serif;
+    max-width: 220px;
+  `;
+  const data = [
+    { id: 'miller',  emoji: '🌊', name: '米勒星',     dist: '~1.1 Rs',  dilation: '1小时 = 7年',  accent: 'rgba(59,143,217,0.45)' },
+    { id: 'mann',    emoji: '❄️', name: '曼恩星',     dist: '~28 Rs',   dilation: '轻度 (数月/年)', accent: 'rgba(198,232,240,0.45)' },
+    { id: 'edmunds', emoji: '🏜️', name: '爱德蒙斯星', dist: '~43 Rs',   dilation: '极轻微 (数天/年)', accent: 'rgba(200,137,90,0.45)' },
+  ];
+  for (const p of data) {
+    const card = document.createElement('div');
+    card.style.cssText = `
+      padding: 11px 14px; border-radius: 12px; cursor: pointer;
+      background: rgba(20,20,26,0.65); backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255,255,255,0.12); color: #fff;
+      transition: all 0.18s;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.4);
+    `;
+    card.innerHTML = `
+      <div style="font-size:14px;font-weight:600;margin-bottom:5px;letter-spacing:0.3px">${p.emoji} ${p.name}</div>
+      <div style="font-size:11px;opacity:0.72">距 Gargantua: ${p.dist}</div>
+      <div style="font-size:11px;opacity:0.72">时间膨胀: ${p.dilation}</div>
+      <div style="font-size:10px;opacity:0.5;margin-top:5px;letter-spacing:0.5px">点击飞向表面 →</div>
+    `;
+    card.addEventListener('mouseenter', () => {
+      card.style.background = `linear-gradient(135deg, rgba(20,20,26,0.72), ${p.accent})`;
+      card.style.borderColor = 'rgba(255,91,124,0.55)';
+      card.style.transform = 'translateX(4px)';
+    });
+    card.addEventListener('mouseleave', () => {
+      card.style.background = 'rgba(20,20,26,0.65)';
+      card.style.borderColor = 'rgba(255,255,255,0.12)';
+      card.style.transform = 'translateX(0)';
+    });
+    card.addEventListener('click', () => onPlanetClick(p.id));
+    el.appendChild(card);
+  }
+
+  // 移动端断点 —— 竖直居中会跟 canvas 边距冲突,改成顶部横排
+  const mq = typeof window !== 'undefined'
+    ? window.matchMedia('(max-width: 767px)')
+    : null;
+  const applyCompact = () => {
+    if (!mq) return;
+    if (mq.matches) {
+      el.style.top = '116px';
+      el.style.left = '12px';
+      el.style.right = '12px';
+      el.style.transform = 'none';
+      el.style.flexDirection = 'row';
+      el.style.maxWidth = 'none';
+      el.style.gap = '6px';
+      el.style.overflowX = 'auto';
+      for (const card of el.children) {
+        card.style.minWidth = '160px';
+        card.style.flex = '0 0 auto';
+      }
+    } else {
+      el.style.top = '50%';
+      el.style.left = '16px';
+      el.style.right = '';
+      el.style.transform = 'translateY(-50%)';
+      el.style.flexDirection = 'column';
+      el.style.maxWidth = '220px';
+      el.style.gap = '10px';
+      el.style.overflowX = '';
+      for (const card of el.children) {
+        card.style.minWidth = '';
+        card.style.flex = '';
+      }
+    }
+  };
+  applyCompact();
+  const onMqChange = () => applyCompact();
+  if (mq) {
+    if (mq.addEventListener) mq.addEventListener('change', onMqChange);
+    else if (mq.addListener) mq.addListener(onMqChange);
+  }
+
+  return {
+    el,
+    dispose() {
+      if (mq) {
+        if (mq.removeEventListener) mq.removeEventListener('change', onMqChange);
+        else if (mq.removeListener) mq.removeListener(onMqChange);
+      }
+      if (el.parentNode) el.parentNode.removeChild(el);
+    },
+  };
+}
+
+// === 底部时间控制条 ===
+// 播放/暂停 + 速度滑块 (0× ~ 4×,0 = 暂停)。
+// 直接调模块级 setPlaying / setSpeed,所以暂停/速度影响所有 tab,
+// 不只系统 tab —— 这是有意的:暂停时整个模块冻结,体验更直观。
+//
+// 移动端:tab bar + 上下文 banner 把顶部占满了,放底部不会被挡。
+// 桌面:底栏比相机操作区(zone)更显眼,但 z-index 18 比 tab bar 低,
+// 不会盖住 tab 切换。
+function createTimeBar({ onToggle, onSpeed, initialSpeed }) {
+  const el = document.createElement('div');
+  el.style.cssText = `
+    position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%);
+    z-index: 18; display: flex; align-items: center; gap: 14px;
+    padding: 10px 18px; border-radius: 26px;
+    background: rgba(20,20,26,0.7); backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255,255,255,0.14); color: #fff;
+    font: 12px -apple-system, system-ui, "PingFang SC", sans-serif;
+    box-shadow: 0 4px 18px rgba(0,0,0,0.45);
+    white-space: nowrap;
+  `;
+
+  // 初始 playing 状态:速度 > 0 算 playing;速度 = 0 视为暂停
+  let playing = (initialSpeed ?? 1) > 0;
+
+  const btn = document.createElement('button');
+  btn.style.cssText = `
+    padding: 0; width: 34px; height: 34px; border: none; border-radius: 50%;
+    background: rgba(255,91,124,0.9); color: #fff; cursor: pointer;
+    font-size: 14px; line-height: 34px;
+    -webkit-tap-highlight-color: transparent;
+    transition: background 0.15s;
+  `;
+  btn.textContent = playing ? '⏸' : '▶';
+  btn.addEventListener('mouseenter', () => { btn.style.background = 'rgba(255,91,124,1)'; });
+  btn.addEventListener('mouseleave', () => { btn.style.background = 'rgba(255,91,124,0.9)'; });
+  btn.addEventListener('click', () => {
+    playing = !playing;
+    btn.textContent = playing ? '⏸' : '▶';
+    onToggle?.(playing);
+  });
+
+  const slider = document.createElement('input');
+  slider.type = 'range';
+  slider.min = '0';
+  slider.max = '4';
+  slider.step = '0.05';
+  slider.value = String(initialSpeed ?? 1);
+  slider.style.cssText = `
+    width: 160px; accent-color: #ff5b7c; cursor: pointer;
+    -webkit-appearance: none; appearance: none;
+    height: 4px; border-radius: 2px;
+    background: rgba(255,255,255,0.15);
+  `;
+  // 滑块 thumb 样式 —— 默认浏览器 thumb 在深色背景里偏暗,
+  // 加 vendor 前缀让它跟面板风格统一。固定 class 名即可 —— 整个
+  // Interstellar 模块只可能有一个时间控制条同时存在(只在 system tab)。
+  const styleEl = document.createElement('style');
+  styleEl.textContent = `
+    .__interstellar-time-slider::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 14px; height: 14px; border-radius: 50%;
+      background: #ff5b7c; cursor: pointer;
+      border: 2px solid rgba(255,255,255,0.9);
+    }
+    .__interstellar-time-slider::-moz-range-thumb {
+      width: 14px; height: 14px; border-radius: 50%;
+      background: #ff5b7c; cursor: pointer;
+      border: 2px solid rgba(255,255,255,0.9);
+    }
+  `;
+  slider.classList.add('__interstellar-time-slider');
+  document.head.appendChild(styleEl);
+
+  const label = document.createElement('span');
+  label.textContent = (initialSpeed ?? 1).toFixed(2) + '×';
+  label.style.cssText = `
+    min-width: 44px; text-align: center; opacity: 0.88;
+    font-variant-numeric: tabular-nums; font-weight: 600;
+  `;
+
+  // 拖动滑块 = 同步 speed + 隐式暂停/播放(0 = 暂停)
+  slider.addEventListener('input', () => {
+    const v = parseFloat(slider.value);
+    label.textContent = v.toFixed(2) + '×';
+    onSpeed?.(v);
+    const shouldPlay = v > 0;
+    if (shouldPlay !== playing) {
+      playing = shouldPlay;
+      btn.textContent = playing ? '⏸' : '▶';
+      onToggle?.(playing);
+    }
+  });
+
+  el.appendChild(btn);
+  el.appendChild(slider);
+  el.appendChild(label);
+
+  return {
+    el,
+    dispose() {
+      if (styleEl.parentNode) styleEl.parentNode.removeChild(styleEl);
+      if (el.parentNode) el.parentNode.removeChild(el);
+    },
+  };
 }

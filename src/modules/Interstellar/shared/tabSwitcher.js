@@ -74,7 +74,7 @@ export function createTabSwitcher({ container, tabs, onSwitch, camera, controls 
     else if (mq.addListener) mq.addListener(onMqChange);
   }
 
-  function setActive(id) {
+  function setActive(id, opts = {}) {
     if (id === activeId || busy) return;
     busy = true;
     // 视觉更新立刻反馈
@@ -84,6 +84,17 @@ export function createTabSwitcher({ container, tabs, onSwitch, camera, controls 
       b.style.color = on ? '#fff' : 'rgba(255,255,255,0.7)';
     });
     activeId = id;
+
+    // skipTween —— 调用方已经自己把镜头补间到目标预设(例如系统 tab 的
+    // 点击行星飞向表面),不需要 tabSwitcher 再做一次 2 秒的"绕路"补间,
+    // 否则飞到位之后镜头会被弹回 (0, 0.6, 18) 再重新去新位置。
+    if (opts.skipTween) {
+      setTimeout(() => {
+        busy = false;
+        onSwitch(id);
+      }, 0);
+      return;
+    }
 
     // 镜头补间:从当前位置 → (0, 0.6, 18)(默认正面预设)。
     // 后续 task 会扩展预设字典,这里先用固定预设。
