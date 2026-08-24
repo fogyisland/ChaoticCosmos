@@ -25,14 +25,40 @@ export function createTabSwitcher({ container, tabs, onSwitch, camera, controls 
     ? window.matchMedia('(max-width: 767px)')
     : null;
   let compact = mq ? mq.matches : false;
+  // 移动端(<768px)只显示 emoji 标签,去掉文字 —— 6 个 tab 一行装不下,
+  // flex-wrap 后第二行会被下面 lil-gui 参数面板盖住(曼恩 / 爱德蒙 /
+  // 系统 三个 tab 直接看不见、点不到)。emoji-only ≈ 30px/tab, 6 个
+  // 共 ~180px,稳稳落在 366px max-width 内。title 属性给桌面/辅助技术
+  // 留完整文本作为 hover tooltip / 屏幕阅读器朗读用。
+  const emojiOnly = (label) => {
+    // 取第一个字符(emoji 可能是 1-2 个 UTF-16 code units,但匹配一个
+    // 表情的 surrogate pair 通常在 \u{1F300} 之前的高位 unicode 区域
+    // —— 简化方案:split 到 emoji + 文字,把首段当作 emoji。)
+    // 这里用更稳的方式:匹配 label 起始的 emoji(\p{Extended_Pictographic}),
+    // 它能正确处理 🕳️🌊❄️🏜️🌌 这种带 VS16 的双 code unit 表情。
+    const m = label.match(/^\p{Extended_Pictographic}(?:‍\p{Extended_Pictographic})?(?:️)?/u);
+    if (m) return m[0];
+    // 没 emoji 直接返回原文(例如 "虫洞")
+    return label;
+  };
   const applyCompactStyles = () => {
     wrap.style.top = compact ? '58px' : '12px';
     wrap.style.padding = compact ? '3px 4px' : '4px 6px';
     wrap.style.maxWidth = compact ? 'calc(100vw - 24px)' : '720px';
     wrap.style.gap = compact ? '2px' : '4px';
-    buttons.forEach((btn) => {
-      btn.style.padding = compact ? '4px 7px' : '6px 12px';
-      btn.style.fontSize = compact ? '11px' : '12px';
+    buttons.forEach((btn, id) => {
+      const tab = tabs.find((t) => t.id === id);
+      if (compact) {
+        btn.textContent = emojiOnly(tab.label);
+        btn.style.padding = '6px 9px';
+        btn.style.fontSize = '14px';
+        btn.title = tab.label;  // tooltip 显示 "🌊 米勒星"
+      } else {
+        btn.textContent = tab.label;
+        btn.style.padding = '6px 12px';
+        btn.style.fontSize = '12px';
+        btn.title = '';
+      }
     });
   };
 

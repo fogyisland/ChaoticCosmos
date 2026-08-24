@@ -14,6 +14,41 @@ const MODULE_CARDS = [
   { id: 'interstellar', label: '星际穿越', emoji: '🕳️', desc: '黑洞与虫洞的视觉化' },
 ];
 
+// 软圆 sprite 贴图 —— 32×32 radial gradient,中心 1.0 → 边缘 0.0。
+// 给所有星点共用一份,这样无论 sizeAttenuation 怎么调,星点都是
+// 软圆,不再是硬件 pixel 的硬方块。之前 2000 颗 1×1 白点 = 噪声,
+// 现在 3 层不同 size/alpha 的星点 = 真正的星空。
+function makeSoftStarTexture() {
+  const SIZE = 32;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = SIZE;
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createRadialGradient(SIZE / 2, SIZE / 2, 0, SIZE / 2, SIZE / 2, SIZE / 2);
+  grad.addColorStop(0,   'rgba(255,255,255,1)');
+  grad.addColorStop(0.3, 'rgba(255,255,255,0.6)');
+  grad.addColorStop(0.7, 'rgba(255,255,255,0.15)');
+  grad.addColorStop(1,   'rgba(255,255,255,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, SIZE, SIZE);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// 在球壳上均匀撒点 —— r * cbrt(rand) 让径向密度均匀(否则球壳
+// 上点会聚集在 r 较大处)
+function sampleSpherePoint(r) {
+  const u = Math.random();
+  const v = Math.random();
+  const theta = 2 * Math.PI * u;
+  const phi = Math.acos(2 * v - 1);
+  return [
+    r * Math.sin(phi) * Math.cos(theta),
+    r * Math.sin(phi) * Math.sin(theta),
+    r * Math.cos(phi),
+  ];
+}
+
 /**
  * 临时占位的「首页」视图：
  * 渲染一个深空 + 旋转星体的 Hello cosmos，作为环境骨架验证。
@@ -31,7 +66,7 @@ export default function CosmosLanding({ active, onSelect }) {
     const height = el.clientHeight;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#0b0b10');
+    scene.background = new THREE.Color('#04050f');
 
     const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
     camera.position.set(0, 0, 6);
@@ -41,30 +76,59 @@ export default function CosmosLanding({ active, onSelect }) {
     renderer.setSize(width, height);
     el.appendChild(renderer.domElement);
 
-    // 星点背景
-    const starGeo = new THREE.BufferGeometry();
-    const starCount = 2000;
-    const positions = new Float32Array(starCount * 3);
-    for (let i = 0; i < starCount; i++) {
-      const r = 30 * Math.cbrt(Math.random());
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(2 * Math.random() - 1);
-      positions[i * 3 + 0] = r * Math.sin(phi) * Math.cos(theta);
-      positions[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
-      positions[i * 3 + 2] = r * Math.cos(phi);
-    }
-    starGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    const stars = new THREE.Points(
-      starGeo,
-      new THREE.PointsMaterial({
-        color: 0xffffff,
-        size: 0.05,
+    // 星点背景 —— 三层不同 size/alpha/颜色:
+    //   · 微星 320 颗,size 0.08,白色偏暗 alpha 0.7
+    //   · 中星 110 颗,size 0.18,色温变化 + alpha 0.9
+    //   · 亮星 20 颗,size 0.32,带 halo 边光 + alpha 1.0
+    // 共享一个软圆 sprite 贴图,不再像之前 2000 颗单像素硬方块。
+    //
+    // 用 AdditiveBlending 而不是默认 NormalBlending —— 黑底上加法混合
+    // 等于"在背景上累加亮度",每颗星都贡献明确的 rgb 增量,不会出现
+    // "在边缘被透明截断的硬方块"(那是 fillRect 1×1 的问题,跟混合
+    // 方式无关)。配合 vertexColors 实现白/黄/蓝白星温。
+    const softStarTex = makeSoftStarTexture();
+    const starLayers = [];
+    const layerSpecs = [
+      { count: 320, radius: 32, size: 0.08, alpha: 0.70, colorJitter: false },
+      { count: 110, radius: 32, size: 0.18, alpha: 0.90, colorJitter: true  },
+      { count:  20, radius: 32, size: 0.32, alpha: 1.00, colorJitter: true  },
+    ];
+    for (const spec of layerSpecs) {
+      const positions = new Float32Array(spec.count * 3);
+      const colors = new Float32Array(spec.count * 3);
+      for (let i = 0; i < spec.count; i++) {
+        const [x, y, z] = sampleSpherePoint(spec.radius);
+        positions[i * 3 + 0] = x;
+        positions[i * 3 + 1] = y;
+        positions[i * 3 + 2] = z;
+        let r = 1, g = 1, b = 1;
+        if (spec.colorJitter) {
+          const hue = Math.random();
+          if (hue < 0.65) { r = 1; g = 1; b = 1; }                 // 白
+          else if (hue < 0.85) { r = 1; g = 0.92; b = 0.75; }       // 黄
+          else { r = 0.85; g = 0.78; b = 1; }                       // 蓝白
+        }
+        colors[i * 3 + 0] = r;
+        colors[i * 3 + 1] = g;
+        colors[i * 3 + 2] = b;
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      const mat = new THREE.PointsMaterial({
+        size: spec.size,
         sizeAttenuation: true,
+        map: softStarTex,
+        vertexColors: true,
         transparent: true,
-        opacity: 0.85,
-      }),
-    );
-    scene.add(stars);
+        opacity: spec.alpha,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const points = new THREE.Points(geo, mat);
+      scene.add(points);
+      starLayers.push({ points, mat, spec });
+    }
 
     // 主星球（带 emissive 边缘）
     const planetGeo = new THREE.IcosahedronGeometry(1.4, 4);
@@ -101,7 +165,10 @@ export default function CosmosLanding({ active, onSelect }) {
       const t = (now - start) / 1000;
       planet.rotation.y = t * 0.3;
       planet.rotation.x = t * 0.1;
-      stars.rotation.y = t * 0.02;
+      // 每层转速略不同,叠加出"星空缓缓飘移"的感觉
+      starLayers[0].points.rotation.y = t * 0.015;
+      starLayers[1].points.rotation.y = t * 0.025;
+      starLayers[2].points.rotation.x = t * 0.018;
       ring.rotation.z = t * 0.05;
       renderer.render(scene, camera);
       raf = requestAnimationFrame(tick);
@@ -125,10 +192,13 @@ export default function CosmosLanding({ active, onSelect }) {
       renderer.dispose();
       planetGeo.dispose();
       planetMat.dispose();
-      starGeo.dispose();
-      stars.material.dispose();
       ringGeo.dispose();
       ringMat.dispose();
+      for (const layer of starLayers) {
+        layer.points.geometry.dispose();
+        layer.mat.dispose();
+      }
+      softStarTex.dispose();
     };
   }, [active]);
 

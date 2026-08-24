@@ -49,17 +49,15 @@ export default function HelpModal({ open, content, onClose }) {
                 {s.body}
               </p>
               {s.links && s.links.length > 0 && (
-                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+                <div className="mt-2 flex flex-col gap-1">
                   {s.links.map((l, j) => (
-                    <a
+                    <code
                       key={j}
-                      href={l.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-[12px] text-white/90 hover:text-xhs-red underline underline-offset-2 decoration-white/30 hover:decoration-xhs-red transition"
+                      className="text-[12px] text-white/70 block px-2 py-1 rounded bg-black/30"
+                      style={{ userSelect: 'text', WebkitUserSelect: 'text' }}
                     >
-                      {l.text} ↗
-                    </a>
+                      {l.text}: {l.url}
+                    </code>
                   ))}
                 </div>
               )}

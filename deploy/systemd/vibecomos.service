@@ -1,0 +1,46 @@
+# vibecomos/deploy/systemd/vibecomos.service
+#
+# systemd unit —— 让 Node 服务开机自启 + 崩溃自愈
+#
+# 部署:
+#   1. 修改 User= Group= WorkingDirectory= 为你的部署用户/路径
+#   2. sudo cp deploy/systemd/vibecomos.service /etc/systemd/system/
+#   3. sudo systemctl daemon-reload
+#   4. sudo systemctl enable vibecomos   # 开机自启
+#   5. sudo systemctl start vibecomos    # 立即启动
+#
+# 常用命令:
+#   sudo systemctl status vibecomos      # 查看状态
+#   sudo systemctl restart vibecomos     # 重启
+#   sudo journalctl -u vibecomos -f      # 实时日志
+
+[Unit]
+Description=VibeCosmos static SPA server (Node.js)
+Documentation=https://github.com/fogyisland/ChaoticCosmos
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+
+# 部署路径 — 改成你的实际路径
+WorkingDirectory=/var/www/vibecomos
+ExecStart=/usr/bin/node server.mjs
+Restart=on-failure
+RestartSec=5s
+
+# 环境变量(可选)
+Environment=NODE_ENV=production
+Environment=PORT=8890
+Environment=HOST=127.0.0.1
+
+# 资源限制
+LimitNOFILE=65535
+
+# 安全(可选)
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

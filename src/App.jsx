@@ -14,28 +14,8 @@ const MODULES = [
   { id: 'interstellar', label: '星际穿越', emoji: '🕳️' },
 ];
 
-// ThreeBody overlay toggles. Rendered as icons in the header, aligned
-// with the parameter panel column on the right. Key matches the opt the
-// ThreeBody factory reads.
-const TB_ICONS = [
-  { key: 'showFormula',   icon: '📐', label: '计算公式与判定' },
-  { key: 'showDiag',      icon: '📊', label: '实时诊断' },
-  { key: 'showDirection', icon: '👁', label: '方向控制' },
-];
-
 export default function App() {
   const [active, setActive] = useState('landing');
-  // Visibility flags for ThreeBody overlays. Owned at App level so the
-  // toggles live in the global header (right column, same as lil-gui).
-  // Formula and direction-pad default OFF so the initial scene is
-  // uncluttered — the diagnostic panel (which surfaces the civilization
-  // chronicle we just added) stays ON because it's the main narrative
-  // readout. Users can re-enable either via the 📐 and 👁 header chips.
-  const [tbPanels, setTbPanels] = useState({
-    showFormula: false,
-    showDiag: true,
-    showDirection: false,
-  });
   // Global help modal. Opens on ❓ click in the header (module help) or
   // the "v1.0 · Build in Public" link (about page). Closes on Escape or
   // backdrop click. Content is the full HELP_CONTENT entry, not just an
@@ -241,10 +221,6 @@ export default function App() {
     return () => stopRecording();
   }, [active]);
 
-  const toggleTbPanel = (key) => {
-    setTbPanels((p) => ({ ...p, [key]: !p[key] }));
-  };
-
   const selectModule = (id) => {
     setActive(id);
     setMenuOpen(false);
@@ -305,24 +281,6 @@ export default function App() {
           )}
         </div>
         <div className="flex items-center gap-1.5 pointer-events-auto">
-          {active === 'threebody' && TB_ICONS.map(({ key, icon, label }) => {
-            const on = tbPanels[key];
-            return (
-              <button
-                key={key}
-                onClick={() => toggleTbPanel(key)}
-                title={label}
-                aria-label={label}
-                aria-pressed={on}
-                className={
-                  'glass-panel w-9 h-9 flex items-center justify-center text-base leading-none transition active:scale-95 ' +
-                  (on ? 'accent-glow' : 'opacity-45 hover:opacity-80')
-                }
-              >
-                {icon}
-              </button>
-            );
-          })}
           <button
             onClick={() => setHelpContent(HELP_CONTENT.about)}
             aria-label="关于本项目"
@@ -375,7 +333,7 @@ export default function App() {
       <main className="absolute inset-0">
         {active === 'landing'
           ? <CosmosLanding active={active} onSelect={setActive} />
-          : <ModuleView moduleId={active} tbPanels={tbPanels} />}
+          : <ModuleView moduleId={active} />}
       </main>
 
       {/* Global help modal — content is whichever entry was requested
@@ -406,7 +364,7 @@ export default function App() {
       {/* Error toast — bottom-center, only shown if recording failed. */}
       {recordError && (
         <div
-          className="absolute bottom-20 left-1/2 -translate-x-1/2 z-40 pointer-events-auto"
+          className="absolute bottom-20 safe-bottom-20 left-1/2 -translate-x-1/2 z-40 pointer-events-auto"
           role="alert"
         >
           <div className="glass-panel px-4 py-3 max-w-sm text-sm flex items-start gap-2 border-red-500/40">
@@ -429,7 +387,7 @@ export default function App() {
           browser. User can long-press / right-click the link to save. */}
       {recordSave && (
         <div
-          className="absolute inset-x-3 bottom-20 z-40 pointer-events-auto md:inset-x-auto md:right-4 md:left-auto md:w-80"
+          className="absolute inset-x-3 bottom-20 safe-bottom-20 z-40 pointer-events-auto md:inset-x-auto md:right-4 md:left-auto md:w-80"
           role="dialog"
           aria-label="保存录像"
         >

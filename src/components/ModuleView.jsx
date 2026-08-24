@@ -33,8 +33,6 @@ const loaders = {
       },
       initial: { G: 2500, StarA_size: 8, StarB_size: 6.4, StarC_size: 4.8, speed: 1, zoom: 1, chaos: 0, planetMode: 'test', showBodyNames: true },
       factory: m.createThreeBody,
-      // Modules that need explicit left/right pan UI controls.
-      pannable: true,
     };
   },
   async solar() {
@@ -56,10 +54,10 @@ const loaders = {
         // Doorway lil-gui's plain checkbox branch by omitting min/max/options.
         showPlanetNames: { label: '显示行星名称' },
       },
-      initial: { speed: 1, cutDepth: 0, zoom: 1, orbitMode: 'tube', showPlanetNames: true },
+      initial: { speed: 1, cutDepth: 10, zoom: 1, orbitMode: 'tube', showPlanetNames: true },
       factory: m.createSolarSystem,
       // SolarSystem has its own view-selector UI + keyboard shortcuts
-      // (1-9 / R / Space), not the generic ViewerPad.
+      // (1-9 / R / Space).
       viewable: true,
     };
   },
@@ -98,12 +96,6 @@ const loaders = {
         speed: 1, zoom: 1,
       },
       factory: m.createRocketLaunch,
-      // Show the on-screen pan/rotate/zoom/reset pad. The rocket module
-      // mostly tracks Earth on its own (camera follows Earth as it orbits
-      // the sun), but the pad still helps for manual nudge-orbit and for
-      // users who want explicit +/- zoom buttons in addition to the
-      // slider.
-      pannable: true,
     };
   },
   async queqiao() {
@@ -147,25 +139,26 @@ const loaders = {
   },
 };
 
-export default function ModuleView({ moduleId, tbPanels }) {
+export default function ModuleView({ moduleId }) {
   const mountRef = useRef(null);
   const [meta, setMeta] = useState(null);
   const ctrlRef = useRef(null);
   const [show, setShow] = useState(false);
   const [started, setStarted] = useState(false);
   const [autoRotate, setAutoRotate] = useState(false);
-  // Latest slider value for the zoom param. ViewerPad's +/- buttons and
-  // reset rely on this so consecutive presses compose correctly instead
-  // of always snapping back to whatever the slider last said.
+  // Latest slider value for the zoom param. Kept in a ref so callers that
+  // multiply on top of the current value (the lil-gui slider, future
+  // keyboard shortcuts, etc.) always read the freshest state instead of
+  // a stale captured closure.
   const zoomRef = useRef(1);
   // 小红书 app 内嵌 webview,默认走移动端布局。matchMedia 反映当前
   // viewport 宽度,允许横屏时被识别为桌面布局。
   const [isMobile, setIsMobile] = useState(() =>
-    typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches
+    typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches
   );
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const mq = window.matchMedia('(max-width: 768px)');
+    const mq = window.matchMedia('(max-width: 767px)');
     const onChange = () => setIsMobile(mq.matches);
     mq.addEventListener?.('change', onChange);
     return () => mq.removeEventListener?.('change', onChange);
@@ -177,15 +170,10 @@ export default function ModuleView({ moduleId, tbPanels }) {
     return () => cancelAnimationFrame(id);
   }, [moduleId]);
 
-  // Push ThreeBody panel toggles from App-level icon state into the
-  // live controller. Initial values arrive via factory opts at mount;
-  // this effect handles later changes (the user clicks 📐 / 📊 while
-  // the module is already running).
-  useEffect(() => {
-    if (moduleId !== 'threebody' || !tbPanels) return;
-    ctrlRef.current?.setShowFormulaPanel?.(tbPanels.showFormula !== false);
-    ctrlRef.current?.setShowDiagPanel?.(tbPanels.showDiag !== false);
-  }, [tbPanels?.showFormula, tbPanels?.showDiag, moduleId]);
+  // ThreeBody no longer has a header toggle for the diagnostic panel —
+// it always shows when the module is mounted. The setShowDiagPanel
+// pass-through is gone. (Removed the entire effect that synced the
+// App-level toggle into the controller.)
 
   useEffect(() => {
     let cancelled = false;
@@ -197,12 +185,11 @@ export default function ModuleView({ moduleId, tbPanels }) {
       if (!loader) return;
       const m = await loader();
       if (cancelled || !mountRef.current) return;
-      // ThreeBody is the only module that takes opts (showFormula/showDiag).
-      // Other factories ignore the second arg, but we pass an empty object
-      // uniformly so the call site doesn't branch.
-      const factoryOpts = moduleId === 'threebody'
-        ? tbPanels
-        : moduleId === 'interstellar'
+      // Modules that take opts at mount (interstellar wires an onSchemaChange
+// callback to merge default values for dynamically-added GUI keys).
+// Other factories ignore the second arg; we pass an empty object so the
+// call site doesn't branch.
+      const factoryOpts = moduleId === 'interstellar'
         ? {
             // Dynamic schema: the module starts with a minimal schema and
             // expands it on tab switch (BASE + per-tab sub-schema). When
@@ -245,6 +232,10 @@ export default function ModuleView({ moduleId, tbPanels }) {
       const initial = ctrl.getCurrentSchema ? Object.fromEntries(
         Object.entries(schema).map(([k, cfg]) => {
           if (cfg.options) return [k, cfg.options[0]];
+          // cfg.default 优先于 cfg.min —— 之前所有 slider 都从 min 开始,
+          // 导致 zoom = 0.3(slider 卡在最大放大)但相机还停在"正常视角",
+          // 用户搞不清方向。schema 作者写 default 就尊重,没写再退回 min。
+          if (cfg.default !== undefined) return [k, cfg.default];
           if (cfg.min !== undefined) return [k, cfg.min];
           return [k, false];
         })
@@ -252,7 +243,6 @@ export default function ModuleView({ moduleId, tbPanels }) {
       setMeta({
         schema,
         initial,
-        pannable: m.pannable,
         viewable: m.viewable,
         guiPosition: m.guiPosition,
       });
@@ -274,31 +264,6 @@ export default function ModuleView({ moduleId, tbPanels }) {
       setMeta(null);
     };
   }, [moduleId]);
-
-  // Pan step (px). On mobile the camera feels slow with the default
-  // pixel-to-world ratio, so mobile gets a bigger step per tap. Per-press
-  // pan: also fires repeatedly while held via setInterval.
-  function pan(dx, dy) {
-    ctrlRef.current?.pan?.(dx, dy);
-  }
-  function rotateY(rad) {
-    ctrlRef.current?.rotateY?.(rad);
-  }
-  function zoomBy(factor) {
-    // Multiply current zoom by factor; factor>1 zooms out, <1 zooms in.
-    // We can't read the slider state here, but the renderer's setZoom is
-    // a multiplier on a captured baseDistance — so we set the new zoom
-    // by reading the relative current distance via a no-op pattern. The
-    // simpler approach: store the latest slider value in a ref and update
-    // it through the onChange handler.
-    zoomRef.current *= factor;
-    ctrlRef.current?.setZoom?.(zoomRef.current);
-  }
-  function resetView() {
-    ctrlRef.current?.resetView?.();
-    zoomRef.current = 1;
-    ctrlRef.current?.setZoom?.(1);
-  }
 
   function flyTo(name) {
     ctrlRef.current?.flyTo?.(name);
@@ -398,21 +363,14 @@ export default function ModuleView({ moduleId, tbPanels }) {
           // Stacked above the era-status badge (bottom:12 right:12, ~36px
           // tall) so the simulation control lives next to the status it
           // drives. bottom-16/20 leaves ~20px gap above the badge.
-          className={`absolute ${isMobile ? 'bottom-16 right-3' : 'bottom-20 right-4'} z-20 glass-panel ${
+          // safe-bottom-16 (index.css) adds env(safe-area-inset-bottom)
+          // on mobile so iPhone home indicator doesn't overlap.
+          className={`absolute ${isMobile ? 'safe-bottom-16 right-3' : 'bottom-20 right-4'} z-20 glass-panel ${
             isMobile ? 'px-3 py-1.5 text-xs' : 'px-4 py-2 text-sm'
           } font-medium pointer-events-auto active:scale-95`}
         >
           {started ? '重置' : '开始'}
         </button>
-      )}
-      {meta?.pannable && (
-        <ViewerPad
-          isMobile={isMobile}
-          onPan={pan}
-          onRotate={rotateY}
-          onZoom={zoomBy}
-          onReset={resetView}
-        />
       )}
       {meta?.viewable && (
         <ViewPad
@@ -434,146 +392,7 @@ export default function ModuleView({ moduleId, tbPanels }) {
   );
 }
 
-// 视角控制面板。8 个动作:上下左右平移 + 左右旋转 + 放大/缩小 + 重置。
-// 每个按钮都带文字标签,小红书用户一眼就能看懂,避免误以为控件无效。
-// 长按连续触发(每 120ms 重复一次),单按立即生效。
-//
-//   布局(横向移动端空间紧张时折叠成上下两组):
-//     ┌─────────────────────────┐
-//     │  👁  视角控制             │
-//     ├─────────────────────────┤
-//     │         ↑                │
-//     │   ↺   ←   ⊙   →   ↻     │
-//     │         ↓                │
-//     │   −                +     │
-//     └─────────────────────────┘
-function ViewerPad({ isMobile, onPan, onRotate, onZoom, onReset }) {
-  const repeatRef = useRef(null);
-  const startRepeat = (fn) => {
-    fn(); // immediate nudge on press
-    if (repeatRef.current) clearInterval(repeatRef.current);
-    repeatRef.current = setInterval(fn, 120);
-  };
-  const stopRepeat = () => {
-    if (repeatRef.current) {
-      clearInterval(repeatRef.current);
-      repeatRef.current = null;
-    }
-  };
-  useEffect(() => () => stopRepeat(), []);
-
-  const step = isMobile ? 60 : 30;
-  const angleStep = isMobile ? 0.18 : 0.12; // radians per press (~10° / 7°)
-  const zoomStep = isMobile ? 0.85 : 0.9;   // <1 zooms out, >1 zooms in
-
-  const size = isMobile ? 38 : 32;
-  const btnBase = {
-    width: `${size}px`,
-    height: `${size}px`,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    background: 'rgba(20,20,26,0.55)',
-    color: '#e7e7ea',
-    border: '1px solid rgba(255,255,255,0.12)',
-    borderRadius: '6px',
-    fontSize: `${isMobile ? 15 : 13}px`,
-    cursor: 'pointer',
-    WebkitTapHighlightColor: 'transparent',
-    userSelect: 'none',
-    touchAction: 'manipulation',
-    pointerEvents: 'auto',
-  };
-  const wrap = {
-    position: 'absolute',
-    left: isMobile ? '8px' : '12px',
-    // Sits directly above the 三体文明 panel (bottom: 12, height ≈ 76).
-    // Bottom edge = 12 + 76 + 8 (visual gap) = 96 ≈ 100. This stacks the
-    // entire UI on the left edge so the rest of the canvas is clear.
-    bottom: isMobile ? '100px' : '110px',
-    background: 'rgba(20,20,26,0.45)',
-    border: '1px solid rgba(255,255,255,0.10)',
-    borderRadius: '12px',
-    padding: '8px',
-    zIndex: 18,
-    font: '11px/1 -apple-system, system-ui, "PingFang SC", sans-serif',
-    color: '#cfcfd6',
-    backdropFilter: 'blur(6px)',
-    WebkitBackdropFilter: 'blur(6px)',
-  };
-  const header = {
-    fontWeight: 600,
-    color: '#ff5b7c',
-    marginBottom: '6px',
-    textAlign: 'center',
-    letterSpacing: '0.06em',
-  };
-  const row = {
-    display: 'grid',
-    gridTemplateColumns: `${size}px ${size}px ${size}px ${size}px ${size}px`,
-    gap: '4px',
-    justifyContent: 'center',
-  };
-  const subRow = {
-    display: 'grid',
-    gridTemplateColumns: `${size}px ${size}px ${size}px`,
-    gap: '4px',
-    marginTop: '4px',
-    justifyContent: 'center',
-  };
-
-  const HoldBtn = ({ label, onStep, key, big, once }) => (
-    <button
-      key={key}
-      onTouchStart={(e) => {
-        e.preventDefault();
-        if (once) { onStep(); return; }
-        startRepeat(onStep);
-      }}
-      onTouchEnd={stopRepeat}
-      onTouchCancel={stopRepeat}
-      onMouseDown={() => { if (once) { onStep(); return; } startRepeat(onStep); }}
-      onMouseUp={stopRepeat}
-      onMouseLeave={stopRepeat}
-      title={label}
-      style={big ? { ...btnBase, background: 'rgba(255,91,124,0.25)', borderColor: 'rgba(255,91,124,0.5)' } : btnBase}
-    >
-      {label}
-    </button>
-  );
-
-  return (
-    <div style={wrap}>
-      <div style={header}>👁 视角</div>
-      <div style={row}>
-        <span />
-        <HoldBtn label="↑" onStep={() => onPan(0, -step)} key="up" />
-        <span />
-        <span />
-        <span />
-      </div>
-      <div style={row}>
-        <HoldBtn label="↺" onStep={() => onRotate(-angleStep)} key="rl" />
-        <HoldBtn label="←" onStep={() => onPan(-step, 0)} key="left" />
-        <HoldBtn label="⊙" onStep={onReset} key="rst" once />
-        <HoldBtn label="→" onStep={() => onPan(step, 0)} key="right" />
-        <HoldBtn label="↻" onStep={() => onRotate(angleStep)} key="rr" />
-      </div>
-      <div style={row}>
-        <span />
-        <HoldBtn label="↓" onStep={() => onPan(0, step)} key="down" />
-        <span />
-        <span />
-        <span />
-      </div>
-      <div style={subRow}>
-        <HoldBtn label="−" onStep={() => onZoom(zoomStep)} key="zo" />
-        <span style={{ width: `${size}px` }} />
-        <HoldBtn label="+" onStep={() => onZoom(1 / zoomStep)} key="zi" />
-      </div>
-    </div>
-  );
-}
+// 太阳系视角选择面板。两排紧凑按钮,移动端也能单手点到位:
 
 // 太阳系视角选择面板。两排紧凑按钮,移动端也能单手点到位:
 //
@@ -597,7 +416,11 @@ function ViewPad({ isMobile, autoRotate, onFlyTo, onToggleAutoRotate }) {
   // Mobile collapses to a thin header bar; tap to expand the chips.
   // Desktop always shows the full panel (no toggle — desktop real estate
   // is fine and the toggle would be dead UI on a non-touch device).
-  const [collapsed, setCollapsed] = useState(false);
+  // Initial state: collapsed on mobile (saves screen real estate), expanded
+  // on desktop. `isMobile` at construction time is read from props — if the
+  // user resizes between mobile and desktop, the state lags but a refresh
+  // corrects it; this is intentional to keep the useState simple.
+  const [collapsed, setCollapsed] = useState(isMobile);
 
   const size = isMobile ? 34 : 30;
   const chipBase = {
@@ -622,6 +445,9 @@ function ViewPad({ isMobile, autoRotate, onFlyTo, onToggleAutoRotate }) {
   // Mobile: dock to the bottom edge, full width. Desktop: stays at
   // top-left of the lower HUD strip (matches the old placement so
   // existing desktop layouts don't shift).
+  // Safe-area: on mobile we keep bottom:0 (edge-to-edge feel) but push
+  // content up via padding-bottom:env(safe-area-inset-bottom) so the
+  // panel header / chips aren't covered by the iPhone home indicator.
   const wrap = {
     position: 'absolute',
     left: isMobile ? 0 : '12px',
@@ -631,7 +457,9 @@ function ViewPad({ isMobile, autoRotate, onFlyTo, onToggleAutoRotate }) {
     background: 'rgba(20,20,26,0.45)',
     border: '1px solid rgba(255,255,255,0.10)',
     borderRadius: isMobile ? '12px 12px 0 0' : '12px',
-    padding: isMobile ? '0' : '8px 10px',
+    padding: isMobile
+      ? '0 0 env(safe-area-inset-bottom, 0px) 0'
+      : '8px 10px',
     zIndex: 18,
     font: '11px/1 -apple-system, system-ui, "PingFang SC", sans-serif',
     color: '#cfcfd6',

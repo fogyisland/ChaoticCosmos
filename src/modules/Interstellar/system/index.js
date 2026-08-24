@@ -13,18 +13,36 @@ import fragSrc from '../wormhole/wormhole.frag.glsl?raw';
 import { TAB_CAMERAS } from '../shared/cameraPresets.js';
 import { tween } from '../../../utils/tween.js';
 
-// 行星轨道半径 + 角速度 + 颜色 + 名字 + 半径
-// 角速度按 1/r 比例粗略模拟开普勒:"越近转得越快"
-// 米勒 omega 最高,呼应电影里"米勒 1 小时 = 7 年"
-const PLANETS = [
-  { id: 'miller',   name: '🌊 米勒星',   orbitR: 2.6, omega: 1.5, radius: 0.18, color: 0x3b8fd9 },
-  { id: 'mann',     name: '❄️ 曼恩星',   orbitR: 4.2, omega: 0.62, radius: 0.22, color: 0xc6e8f0 },
-  { id: 'edmunds',  name: '🏜️ 爱德蒙斯', orbitR: 6.0, omega: 0.32, radius: 0.26, color: 0xc8895a },
+// 行星数据 —— 三种轨道类型,体现"星体之间的运行关系与位移轨迹":
+//
+//   · simple     米勒:简单圆轨道,贴近黑洞内圈,极高速公转
+//   · elliptical 曼恩:倾斜椭圆轨道,rx ≠ rz + 倾角,中等速度
+//   · binary     爱德蒙斯:双星系统 —— 伴星绕黑洞缓转,爱德蒙斯绕伴星快转
+//
+// 角速度按开普勒第三定律 ω ∝ r^-1.5 分配,基准 r_ref=4.3 ω_ref=0.21:
+//   · Miller  (r=1.7)  ω=0.85  周期 ~7.4s   1小时=7年
+//   · Mann    (r=4.3)  ω=0.21  周期 ~30s    缓转
+//   · Edmunds伴星 (r=7.4) ω=0.115 周期 ~55s   极缓
+//   · Edmunds 绕伴星 (r=1.0) ω=0.6 周期 ~10s    伴星周围快速旋转
+//
+// 半径/倾角/偏心率都按电影 + 视觉可读性平衡后定:
+const PLANET_DEFS = [
+  { id: 'miller',   name: '🌊 米勒星',   type: 'simple',
+    orbitR: 1.7, omega: 0.85, radius: 0.18, color: 0x3b8fd9 },
+  { id: 'mann',     name: '❄️ 曼恩星',   type: 'elliptical',
+    rx: 4.5, rz: 3.6, tilt: 0.28, omega: 0.21,
+    radius: 0.22, color: 0xc6e8f0 },
+  { id: 'edmunds',  name: '🏜️ 爱德蒙斯', type: 'binary',
+    companionR: 7.4, companionOmega: 0.115,
+    companionColor: 0xffd7a0, companionRadius: 0.18,
+    edmundsR: 1.0, edmundsOmega: 0.6,
+    radius: 0.26, color: 0xc8895a },
 ];
 
 // 行星运动尾迹 —— 每个行星最近 TRAIL_LEN 帧的位置,用 Line 画出"彗尾"
-// vertex color 从 0(老)→ 行星颜色(新),AdditiveBlending 自动渐隐
-const TRAIL_LEN = 90;
+// vertex color 从 0(老)→ 行星颜色(新),AdditiveBlending 自动渐隐。
+// 160 帧 ≈ 2.7s @60fps。
+const TRAIL_LEN = 160;
 
 const SPHERE_VERT = `
   varying vec3 vWorldPos;
@@ -36,6 +54,72 @@ const SPHERE_VERT = `
     gl_Position = projectionMatrix * viewMatrix * worldPos;
   }
 `;
+
+// 程序化行星表面贴图 —— 没有现成贴图,纯色球自转看不出来。
+// 给每个行星画一张 128² canvas:底色 + 几个深色 / 浅色椭圆"大陆/冰盖/
+// 沙丘",自转时能看出表面在移动。比 noise shader 轻得多(无 UV 拉伸),
+// 也避免加载额外资源。
+//
+// 用 mulberry32 让每颗行星的纹理稳定 —— 同一颗星每次重新进入 tab 都
+// 是同样的表面形状,不会随机漂移。
+function mulberry32(seed) {
+  return function () {
+    let t = (seed += 0x6d2b79f5);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function makePlanetTexture(hexColor, id) {
+  const SIZE = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = SIZE;
+  const ctx = canvas.getContext('2d');
+  const base = new THREE.Color(hexColor);
+  const seed = id.split('').reduce((a, c) => a + c.charCodeAt(0), 0);
+  const rng = mulberry32(seed);
+
+  // 底色
+  ctx.fillStyle = `rgb(${(base.r * 255) | 0},${(base.g * 255) | 0},${(base.b * 255) | 0})`;
+  ctx.fillRect(0, 0, SIZE, SIZE);
+
+  // 5 个深色斑点 + 3 个浅色高光,半径随机,边缘柔化 (radial gradient)
+  // 让"大陆"形状不规则。深色用 base * 0.55,浅色用 base * 1.35。
+  const dark = `rgba(${(base.r * 0.55 * 255) | 0},${(base.g * 0.55 * 255) | 0},${(base.b * 0.55 * 255) | 0},0.85)`;
+  const light = `rgba(${(Math.min(1, base.r * 1.35) * 255) | 0},${(Math.min(1, base.g * 1.35) * 255) | 0},${(Math.min(1, base.b * 1.35) * 255) | 0},0.5)`;
+  for (let i = 0; i < 5; i++) {
+    const x = rng() * SIZE;
+    const y = rng() * SIZE;
+    const r = 8 + rng() * 16;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, dark);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (let i = 0; i < 3; i++) {
+    const x = rng() * SIZE;
+    const y = rng() * SIZE;
+    const r = 5 + rng() * 10;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, light);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
 
 export async function createBody({ scene, camera, renderer, controls, onSwitchTab, setSpeed, setPlaying, getSpeed }) {
   // 接近水平的视角,让吸积盘呈一条横带 —— Interstellar 标志性构图
@@ -124,59 +208,19 @@ export async function createBody({ scene, camera, renderer, controls, onSwitchTa
   group.add(diskGroup);
 
   // === 轨道环 + 行星 ===
-  const planetMeshes = [];
-  const orbitLines = [];
-  const trailLines = [];
+  // 三种轨道类型各自走不同分支,所有 mesh 都存到统一数组方便 click-fly / dispose。
+  const planetMeshes = [];     // 用来点击 + 自转
+  const orbitLines = [];       // 轨道环 / 椭圆环 (Mann)
+  const trailLines = [];       // 彗尾
+  const binaryGroups = [];     // Edmunds 的伴星 group(同时持有伴星 + Edmunds 子节点)
 
-  for (const p of PLANETS) {
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(p.orbitR - 0.015, p.orbitR + 0.015, 96),
-      new THREE.MeshBasicMaterial({
-        color: 0x707888, transparent: true, opacity: 0.45, side: THREE.DoubleSide,
-      }),
-    );
-    ring.rotation.x = -Math.PI / 2;
-    group.add(ring);
-    orbitLines.push(ring);
-
-    const planet = new THREE.Mesh(
-      new THREE.SphereGeometry(p.radius, 28, 28),
-      new THREE.MeshStandardMaterial({
-        color: p.color, roughness: 0.7, metalness: 0.05,
-        emissive: p.color, emissiveIntensity: 0.25,
-      }),
-    );
-    const startTheta = Math.random() * Math.PI * 2;
-    planet.userData = { ...p, theta: startTheta };
-    group.add(planet);
-    planetMeshes.push(planet);
-
-    const label = createNameSprite(p.name, '#dfe8f5');
-    // 抬高到 planet 半径 + 0.7,避免跟吸积盘光环糊在一起。
-    // 米勒星在盘内侧时,标签太贴近盘面会被光环"吃"掉。
-    label.position.set(0, p.radius + 0.7, 0);
-    label.scale.set(1.6, 0.4, 1);
-    planet.add(label);
-
-    // 运动尾迹:Points + BufferGeometry,TRAIL_LEN 个点 = 最近 ~1.5s 的轨迹
-    // 用 Points (sizeAttenuation:false) 而不是 Line —— Line 在 WebGL 里只有 1px 宽,
-    // 在缩小的视图里几乎不可见。Points 用屏幕像素单位,在任何缩放下都清晰。
-    // 初始化所有点位于起点(theta),所以刚开始一帧尾迹是退化的(不可见)
-    // y = +0.04 让尾迹悬浮在吸积盘之上,不被盘的亮色"吞掉"
-    const startX = Math.cos(startTheta) * p.orbitR;
-    const startZ = Math.sin(startTheta) * p.orbitR;
+  function makeTrail(colorHex) {
     const trailPos = new Float32Array(TRAIL_LEN * 3);
-    for (let i = 0; i < TRAIL_LEN; i++) {
-      trailPos[i * 3 + 0] = startX;
-      trailPos[i * 3 + 1] = 0.04;
-      trailPos[i * 3 + 2] = startZ;
-    }
-    // 颜色梯度:0(老,接近黑,AdditiveBlending 下看不见)→ 行星颜色(新,亮)
-    // 基础亮度 0.4 + 平方曲线 0.6*t² → 即使尾端也能看见,头部最亮
-    const planetCol = new THREE.Color(p.color);
+    for (let i = 0; i < TRAIL_LEN; i++) trailPos[i * 3 + 1] = 0.04;  // 悬浮在盘面上
+    const planetCol = new THREE.Color(colorHex);
     const trailCol = new Float32Array(TRAIL_LEN * 3);
     for (let i = 0; i < TRAIL_LEN; i++) {
-      const t = i / (TRAIL_LEN - 1);  // 0=最老,1=最新
+      const t = i / (TRAIL_LEN - 1);
       const fade = 0.4 + 0.6 * t * t;
       trailCol[i * 3 + 0] = planetCol.r * fade;
       trailCol[i * 3 + 1] = planetCol.g * fade;
@@ -187,21 +231,187 @@ export async function createBody({ scene, camera, renderer, controls, onSwitchTa
     posAttr.setUsage(THREE.DynamicDrawUsage);
     trailGeo.setAttribute('position', posAttr);
     trailGeo.setAttribute('color', new THREE.BufferAttribute(trailCol, 3));
-    const trailMat = new THREE.PointsMaterial({
-      size: 5,                    // 屏幕像素单位
-      sizeAttenuation: false,
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.9,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const trail = new THREE.Points(trailGeo, trailMat);
-    trail.frustumCulled = false;  // 顶点位置每帧变,包围盒计算会过时
-    group.add(trail);
-    trailLines.push(trail);
-    planet.userData.trailPos = trailPos;
-    planet.userData.trailAttr = posAttr;
+    const trail = new THREE.Points(trailGeo, new THREE.PointsMaterial({
+      size: 5, sizeAttenuation: false, vertexColors: true,
+      transparent: true, opacity: 0.9,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    }));
+    trail.frustumCulled = false;
+    return { trail, posArr: trailPos, posAttr };
+  }
+
+  for (const p of PLANET_DEFS) {
+    if (p.type === 'simple') {
+      // 米勒:简单圆轨道
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(p.orbitR - 0.015, p.orbitR + 0.015, 96),
+        new THREE.MeshBasicMaterial({
+          color: 0x707888, transparent: true, opacity: 0.45, side: THREE.DoubleSide,
+        }),
+      );
+      ring.rotation.x = -Math.PI / 2;
+      group.add(ring);
+      orbitLines.push(ring);
+
+      const planet = new THREE.Mesh(
+        new THREE.SphereGeometry(p.radius, 28, 28),
+        new THREE.MeshStandardMaterial({
+          map: makePlanetTexture(p.color, p.id),
+          color: 0xffffff,
+          roughness: 0.7, metalness: 0.05,
+          emissive: p.color, emissiveIntensity: 0.18,
+        }),
+      );
+      const startTheta = Math.random() * Math.PI * 2;
+      planet.userData = { ...p, theta: startTheta, groupOffset: new THREE.Vector3() };
+      group.add(planet);
+      planetMeshes.push(planet);
+
+      const label = createNameSprite(p.name, '#dfe8f5');
+      label.position.set(0, p.radius + 0.7, 0);
+      label.scale.set(1.6, 0.4, 1);
+      planet.add(label);
+
+      const { trail, posArr, posAttr } = makeTrail(p.color);
+      group.add(trail);
+      trailLines.push(trail);
+      planet.userData.trailPos = posArr;
+      planet.userData.trailAttr = posAttr;
+      planet.userData.worldPos = new THREE.Vector3();
+    }
+    else if (p.type === 'elliptical') {
+      // 曼恩:倾斜椭圆轨道 —— 包一层 orbitGroup 绕 X 旋转 tilt,
+      // 内部用普通圆形 ring + planet,但 planet 位置按 (rx, rz) 缩放,
+      // 视觉上就是倾斜的椭圆轨道。
+      const orbitGroup = new THREE.Group();
+      orbitGroup.rotation.x = p.tilt;
+      group.add(orbitGroup);
+
+      // 用 EllipseCurve 生成 ring 顶点(直接用 RingGeometry 不能椭圆,只能圆)。
+      // 不过 RingGeometry innerR/outerR 是圆的,这里为了视觉可读性,先用圆环
+      // 作为"倾斜轨道"的近似 —— 用户看到的是一个倾斜的圆,planet 在其
+      // 上公转时按 (rx, rz) 偏心缩放,合成出椭圆轨迹。
+      const avgR = (p.rx + p.rz) / 2;
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(avgR - 0.015, avgR + 0.015, 96),
+        new THREE.MeshBasicMaterial({
+          color: 0x707888, transparent: true, opacity: 0.45, side: THREE.DoubleSide,
+        }),
+      );
+      ring.rotation.x = -Math.PI / 2;  // 在 group 局部空间水平
+      orbitGroup.add(ring);
+      orbitLines.push(ring);
+
+      const planet = new THREE.Mesh(
+        new THREE.SphereGeometry(p.radius, 28, 28),
+        new THREE.MeshStandardMaterial({
+          map: makePlanetTexture(p.color, p.id),
+          color: 0xffffff,
+          roughness: 0.7, metalness: 0.05,
+          emissive: p.color, emissiveIntensity: 0.18,
+        }),
+      );
+      const startTheta = Math.random() * Math.PI * 2;
+      planet.userData = { ...p, theta: startTheta, orbitGroup };
+      orbitGroup.add(planet);
+      planetMeshes.push(planet);
+
+      const label = createNameSprite(p.name, '#dfe8f5');
+      label.position.set(0, p.radius + 0.7, 0);
+      label.scale.set(1.6, 0.4, 1);
+      planet.add(label);
+
+      const { trail, posArr, posAttr } = makeTrail(p.color);
+      group.add(trail);
+      trailLines.push(trail);
+      planet.userData.trailPos = posArr;
+      planet.userData.trailAttr = posAttr;
+      planet.userData.worldPos = new THREE.Vector3();
+    }
+    else if (p.type === 'binary') {
+      // 爱德蒙斯:双星系统 —— 伴星绕黑洞 + 爱德蒙斯绕伴星
+      // 外圈环:伴星绕黑洞的轨道(很慢)
+      const companionRing = new THREE.Mesh(
+        new THREE.RingGeometry(p.companionR - 0.015, p.companionR + 0.015, 96),
+        new THREE.MeshBasicMaterial({
+          color: 0x8c7050, transparent: true, opacity: 0.4, side: THREE.DoubleSide,
+        }),
+      );
+      companionRing.rotation.x = -Math.PI / 2;
+      group.add(companionRing);
+      orbitLines.push(companionRing);
+
+      // companionOrbitGroup:跟着伴星一起公转的 group(在 BH 周围)
+      const companionOrbitGroup = new THREE.Group();
+      group.add(companionOrbitGroup);
+
+      // 伴星 mesh:暖黄色小恒星,视觉上像"另一颗恒星"
+      const companion = new THREE.Mesh(
+        new THREE.SphereGeometry(p.companionRadius, 28, 28),
+        new THREE.MeshStandardMaterial({
+          color: p.companionColor,
+          emissive: p.companionColor, emissiveIntensity: 1.2,
+          roughness: 0.4, metalness: 0.0,
+        }),
+      );
+      companionOrbitGroup.add(companion);
+
+      // 伴星 halo:AdditiveBlending 暖光辉,让它看起来像"恒星"而非"行星"
+      const companionHalo = new THREE.Mesh(
+        new THREE.SphereGeometry(p.companionRadius * 1.6, 16, 16),
+        new THREE.MeshBasicMaterial({
+          color: p.companionColor, transparent: true, opacity: 0.35,
+          blending: THREE.AdditiveBlending, depthWrite: false,
+        }),
+      );
+      companionOrbitGroup.add(companionHalo);
+
+      // 伴星名称 —— 暖黄色(呼应伴星本色),挂在 halo 上方,跟伴星一起公转
+      const companionLabel = createNameSprite('⭐ 伴星', '#ffd7a0');
+      companionLabel.position.set(0, p.companionRadius * 1.6 + 0.4, 0);
+      companionLabel.scale.set(1.4, 0.35, 1);
+      companionOrbitGroup.add(companionLabel);
+
+      // edmundsGroup:跟着伴星一起动,内部爱德蒙斯绕伴星转
+      const edmundsGroup = new THREE.Group();
+      companionOrbitGroup.add(edmundsGroup);
+
+      const edmunds = new THREE.Mesh(
+        new THREE.SphereGeometry(p.radius, 28, 28),
+        new THREE.MeshStandardMaterial({
+          map: makePlanetTexture(p.color, p.id),
+          color: 0xffffff,
+          roughness: 0.7, metalness: 0.05,
+          emissive: p.color, emissiveIntensity: 0.18,
+        }),
+      );
+      const startTheta = Math.random() * Math.PI * 2;
+      edmunds.userData = { ...p, theta: startTheta, parent: companionOrbitGroup };
+      edmundsGroup.add(edmunds);
+      planetMeshes.push(edmunds);
+
+      const edmundsLabel = createNameSprite(p.name, '#dfe8f5');
+      edmundsLabel.position.set(0, p.radius + 0.7, 0);
+      edmundsLabel.scale.set(1.6, 0.4, 1);
+      edmunds.add(edmundsLabel);
+
+      const { trail, posArr, posAttr } = makeTrail(p.color);
+      group.add(trail);
+      trailLines.push(trail);
+      edmunds.userData.trailPos = posArr;
+      edmunds.userData.trailAttr = posAttr;
+      edmunds.userData.worldPos = new THREE.Vector3();
+      // 保存初始 theta 让两组(theta = 伴星公转 / phi = 爱德蒙斯绕伴星)解耦
+      edmunds.userData.phi = startTheta;
+
+      binaryGroups.push({
+        def: p,
+        companionOrbitGroup,
+        edmundsGroup,
+        companion, companionHalo,
+        companionTheta: 0, edmundsPhi: startTheta,
+      });
+    }
   }
 
   // 中央星标 —— 抬高到外圈 halo 之上,不被光晕覆盖
@@ -223,14 +433,41 @@ export async function createBody({ scene, camera, renderer, controls, onSwitchTa
     uniforms: wormholeUniforms,
     side: THREE.FrontSide,
   });
-  // 半径从 0.55 提到 0.75 —— 鸟瞰图里虫洞要够大才能"看到",太小会消失在星空里
-  const wormhole = new THREE.Mesh(new THREE.SphereGeometry(0.75, 64, 32), wormholeMat);
-  wormhole.position.set(8.4, 0, 0);
+  // 位置 (18, 5, -8) —— 距离原点 ~20.4,Edmunds 伴星轨道半径 7.4 的
+  // 2.8×,清晰可见"外围的入口"而非系统内天体。y=5 抬到轨道平面上方,
+  // 即使爱德蒙斯绕伴星转到外侧也不会跟虫洞视觉重叠。
+  // 半径 0.75 → 1.0 让远处仍清晰可辨。
+  const wormhole = new THREE.Mesh(new THREE.SphereGeometry(1.0, 64, 32), wormholeMat);
+  wormhole.position.set(18, 5, -8);
   group.add(wormhole);
   const whLabel = createNameSprite('🌀 虫洞 → 本星系', '#dac4ff');
-  whLabel.position.set(0, 1.35, 0);
+  whLabel.position.set(0, 1.7, 0);
   whLabel.scale.set(2.4, 0.6, 1);
   wormhole.add(whLabel);
+
+  // === 航线:从虫洞到黑洞的曲线(贝塞尔虚线) ===
+  // QuadraticBezier:起点 = 虫洞 (18,5,-8),控制点 = 中段抬高 (10,8,2)
+  // 让弧线绕过外圈行星,终点 = 米勒星附近 (3.5,0.5,0) 表示"飞船穿出
+  // 虫洞 → 减速 → 滑向内圈米勒"的航线轨迹。LineDashedMaterial 虚线,
+  // AdditiveBlending 让它跟星空融在一起不喧宾夺主。
+  const flightCurve = new THREE.QuadraticBezierCurve3(
+    wormhole.position.clone(),
+    new THREE.Vector3(10, 8, 2),
+    new THREE.Vector3(3.5, 0.5, 0),
+  );
+  const flightGeo = new THREE.BufferGeometry().setFromPoints(flightCurve.getPoints(48));
+  const flightMat = new THREE.LineDashedMaterial({
+    color: 0x6effc6,
+    dashSize: 0.4,
+    gapSize: 0.25,
+    transparent: true,
+    opacity: 0.7,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const flightLine = new THREE.Line(flightGeo, flightMat);
+  flightLine.computeLineDistances();
+  group.add(flightLine);
 
   // === 光照 ===
   const amb = new THREE.AmbientLight(0xffffff, 0.5);
@@ -318,13 +555,41 @@ export async function createBody({ scene, camera, renderer, controls, onSwitchTa
     // 微小径向脉动 —— 像吸积盘内沿的高频闪烁
     photonRing.scale.setScalar(1.0 + Math.sin(t * 2.3) * 0.018);
 
+    // === 双星系统:伴星绕黑洞,爱德蒙斯绕伴星 ===
+    // 先算双星位置(其他行星的 trail 要拿 Edmunds 的真实世界坐标)
+    for (const bg of binaryGroups) {
+      bg.companionTheta += bg.def.companionOmega * dt;
+      bg.edmundsPhi    += bg.def.edmundsOmega * dt;
+      // 伴星在世界空间的公转位置(XZ 平面)
+      const cx = Math.cos(bg.companionTheta) * bg.def.companionR;
+      const cz = Math.sin(bg.companionTheta) * bg.def.companionR;
+      bg.companionOrbitGroup.position.set(cx, 0, cz);
+      // 爱德蒙斯相对伴星的位置(也是 XZ 平面)
+      const ex = Math.cos(bg.edmundsPhi) * bg.def.edmundsR;
+      const ez = Math.sin(bg.edmundsPhi) * bg.def.edmundsR;
+      bg.edmundsGroup.position.set(ex, 0, ez);
+    }
+
     for (const planet of planetMeshes) {
       const ud = planet.userData;
-      ud.theta += ud.omega * dt;
-      planet.position.x = Math.cos(ud.theta) * ud.orbitR;
-      planet.position.z = Math.sin(ud.theta) * ud.orbitR;
+      if (ud.type === 'simple') {
+        ud.theta += ud.omega * dt;
+        planet.position.x = Math.cos(ud.theta) * ud.orbitR;
+        planet.position.z = Math.sin(ud.theta) * ud.orbitR;
+      } else if (ud.type === 'elliptical') {
+        ud.theta += ud.omega * dt;
+        // 椭圆:rx ≠ rz,但 planet 在 orbitGroup 局部空间里 y=0,
+        // group 已经 tilt,所以倾斜感由 group 给出,planet 位置只管 (rx, rz) 缩放。
+        planet.position.x = Math.cos(ud.theta) * ud.rx;
+        planet.position.z = Math.sin(ud.theta) * ud.rz;
+      }
+      // binary 类型的位置在上面的 binaryGroups 循环已经更新,这里不用再算
+      // 行星本体自转 —— 米勒潮汐锁定不自转,曼恩/爱德蒙斯正常昼夜周期。
+      if (ud.id !== 'miller') planet.rotation.y += 0.3 * dt;
       // 尾迹:右移一格(buffer 里 0 是最老的,TRAIL_LEN-1 是最新的),
-      // 在尾部写入当前行星位置。每帧 O(TRAIL_LEN) 移位,TRAIL_LEN=90 可忽略。
+      // 在尾部写入当前行星的**世界位置**(binary 行星在子 group 里,
+      // localToWorld 才能拿到真实坐标)。每帧 O(TRAIL_LEN) 移位。
+      planet.getWorldPosition(ud.worldPos);
       const arr = ud.trailPos;
       for (let i = 0; i < TRAIL_LEN - 1; i++) {
         const dst = i * 3, src = (i + 1) * 3;
@@ -333,9 +598,9 @@ export async function createBody({ scene, camera, renderer, controls, onSwitchTa
         arr[dst + 2] = arr[src + 2];
       }
       const tail = (TRAIL_LEN - 1) * 3;
-      arr[tail]     = planet.position.x;
+      arr[tail]     = ud.worldPos.x;
       arr[tail + 1] = 0.04;  // 与初始化一致,悬浮在盘面之上
-      arr[tail + 2] = planet.position.z;
+      arr[tail + 2] = ud.worldPos.z;
       ud.trailAttr.needsUpdate = true;
     }
     wormholeUniforms.uTime.value = t;
@@ -359,6 +624,8 @@ export async function createBody({ scene, camera, renderer, controls, onSwitchTa
     for (const planet of planetMeshes) {
       planet.geometry.dispose();
       planet.material.dispose();
+      // 程序化贴图是 CanvasTexture,挂 material.map 上,需单独 dispose
+      planet.material.map?.dispose?.();
     }
     for (const ring of orbitLines) {
       ring.geometry.dispose();
@@ -368,6 +635,16 @@ export async function createBody({ scene, camera, renderer, controls, onSwitchTa
       trail.geometry.dispose();
       trail.material.dispose();
     }
+    // 双星系统组件:伴星 mesh + halo + 伴星贴图(若带)
+    for (const bg of binaryGroups) {
+      bg.companion.geometry.dispose();
+      bg.companion.material.dispose();
+      bg.companionHalo.geometry.dispose();
+      bg.companionHalo.material.dispose();
+    }
+    // 航线虚线
+    flightLine.geometry.dispose();
+    flightMat.dispose();
     wormhole.geometry.dispose();
     wormholeMat.dispose();
     wormholeUniforms.uBackgroundCube.value.dispose();
@@ -521,7 +798,7 @@ function createInfoPanel({ onPlanetClick }) {
 function createTimeBar({ onToggle, onSpeed, initialSpeed }) {
   const el = document.createElement('div');
   el.style.cssText = `
-    position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%);
+    position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 22px); transform: translateX(-50%);
     z-index: 18; display: flex; align-items: center; gap: 14px;
     padding: 10px 18px; border-radius: 26px;
     background: rgba(20,20,26,0.7); backdrop-filter: blur(10px);

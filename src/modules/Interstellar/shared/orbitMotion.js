@@ -2,21 +2,25 @@
 //
 // Kepler-inspired orbit speeds for the 3 destination-system planets.
 // T ∝ r^1.5 → angular speed ∝ r^-1.5 (longer period for farther orbits).
-// Reference: Miller at 11 Rs. Values are rad/s.
+// Reference: Miller at r=1.7 Rs. Values are rad/s.
 //
 // 真实电影设定里米勒 1 小时 = 地球 7 年 (时间膨胀),真实公转周期以分钟计。
-// 这里把周期拉长到 35~105 秒,让用户能在正常观察时间内看到完整的
+// 这里把周期拉长到 ~7~55 秒,让用户能在正常观察时间内看到完整的
 // 轨道运动 —— 比例上仍保持 Kepler 关系(米勒最快、爱德蒙斯最慢)。
 //
 // T = 2π/speed:
-//   miller  → 0.18 rad/s, ~35s/orbit
-//   mann    → 0.10 rad/s, ~63s/orbit
-//   edmunds → 0.06 rad/s, ~105s/orbit
+//   miller  → 0.85 rad/s, ~7.4s/orbit
+//   mann    → 0.21 rad/s, ~30s/orbit
+//   edmunds → 0.115 rad/s (伴星), ~55s/orbit   ← 0.6 用于爱德蒙斯绕伴星
+//                                  那个内圈由 gargantua tab 自己处理
+//
+// 数值跟 system/index.js 的 PLANET_DEFS 严格同步 —— 任何一边改,
+// 必须同步另一边,否则不同 tab 的公转速度会不一致。
 
 export const PLANET_ORBIT_SPEEDS = {
-  miller:  0.18,
-  mann:    0.10,
-  edmunds: 0.06,
+  miller:  0.85,
+  mann:    0.21,
+  edmunds: 0.115,  // 伴星绕黑洞,爱德蒙斯绕伴星的内圈速度不归这里管
 };
 
 export function planetKeyFromName(name) {

@@ -48,6 +48,10 @@
   backdrop-filter: blur(8px);
   border-radius: 12px !important;
   --width: 280px;
+  /* touch-action: none 让 lil-gui 自己处理滑块的触摸事件,不触发页面滚动。
+     默认值是 auto,触屏设备上浏览器会优先尝试滚动 → slider 没响应,
+     报 [Intervention] Ignored attempt to cancel a touchstart event 警告。 */
+  touch-action: none;
 }
 
 /* Responsive — iPad (1024px) 起给 lil-gui 留 ~25vw 的活动宽度,
@@ -76,9 +80,150 @@
   }
 }
 
+/* 全面屏底部 safe-area —— 把常用的 bottom-X 偏移接上 safe-area。
+   替换原来的 bottom-N (Tailwind 内置) 在 iPhone 上会被 home indicator
+   盖住的元素。使用时把 className 里的 bottom-20 换成 safe-bottom-20。 */
+@media (max-width: 767px) {
+  .safe-bottom-0  { bottom: env(safe-area-inset-bottom, 0px); }
+  .safe-bottom-3  { bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); }
+  .safe-bottom-4  { bottom: calc(env(safe-area-inset-bottom, 0px) + 16px); }
+  .safe-bottom-12 { bottom: calc(env(safe-area-inset-bottom, 0px) + 48px); }
+  .safe-bottom-16 { bottom: calc(env(safe-area-inset-bottom, 0px) + 64px); }
+  .safe-bottom-20 { bottom: calc(env(safe-area-inset-bottom, 0px) + 80px); }
+  /* 全宽到底、但内容让出 home indicator 的容器 —— 用于全屏底栏,
+     让内部 padding 推上去。 */
+  .safe-bottom-pad { padding-bottom: env(safe-area-inset-bottom, 0px); }
+}
+
+/* 三体 (ThreeBody) 诊断面板在移动端的紧凑布局。诊断面板现在由
+   父级 flex column 控制垂直位置,这里只调它自己的 max-height 和
+   字号,否则 iPhone SE (568 高) 直接 clamp 到 0 看不见。
+   leftStack 在父容器里负责贴底,safe-area 由父级 padding-bottom 处理。 */
+@media (max-width: 767px) {
+  .tb-diag {
+    max-height: 30vh !important;
+    font-size: 10.5px !important;
+  }
+}
+
 /* 滚动/缩放手势在画布上更稳健:touch-action: none 让 OrbitControls
    不会被浏览器的 pan/zoom 拦截。Three.js 内部已经对 canvas 设过这个,
    但有些模块在容器层布局,这里兜底。 */
 .canvas-host {
   touch-action: none;
+}
+
+/* ----- 火箭评估 HUD -----
+   抽离自 render.js 的 inline style。语义颜色 ok/warn/err/block
+   给所有状态切换用,避免散落的十六进制字面值。 */
+.rl-hud {
+  font: 11px/1.45 -apple-system, system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: #e7e7ea;
+  min-width: 220px;
+  max-width: min(280px, calc(100vw - 24px));
+}
+.rl-hud__title {
+  font-weight: 700;
+  font-size: 13px;
+  color: #ff5b7c;
+  margin-bottom: 6px;
+  letter-spacing: 0.02em;
+}
+/* 进度条容器:玻璃底 + 细边 */
+.rl-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.rl-progress__track {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.rl-progress__fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #66ddff, #aef0ff);
+  border-radius: 2px;
+  transition: width 0.25s ease-out;
+}
+/* data-state="blocked" → 红 */
+.rl-progress[data-state="blocked"] .rl-progress__fill {
+  background: linear-gradient(90deg, #ff6b6b, #ffb060);
+}
+.rl-progress__text {
+  font-variant-numeric: tabular-nums;
+  font-size: 10px;
+  opacity: 0.85;
+  min-width: 28px;
+  text-align: right;
+}
+/* 阶段:关键文字,加大字重 */
+.rl-stage {
+  font-size: 12.5px;
+  font-weight: 600;
+  margin-bottom: 4px;
+  letter-spacing: 0.01em;
+}
+.rl-stage[data-state="blocked"] {
+  color: #ff8a8a;
+}
+.rl-stage__reasons {
+  display: block;
+  margin-top: 2px;
+  font-size: 10.5px;
+  font-weight: 400;
+  color: #ffb0b0;
+  opacity: 0.9;
+}
+.rl-stage__failure {
+  display: block;
+  margin-top: 2px;
+  font-size: 10.5px;
+  font-weight: 400;
+  color: #ffb060;
+}
+.rl-env {
+  font-size: 11px;
+  opacity: 0.82;
+  margin-top: 6px;
+}
+.rl-rocket {
+  font-size: 11px;
+  margin-top: 4px;
+}
+/* 评估 + 分离阶段通用:分节容器 */
+.rl-section {
+  font-size: 11px;
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.rl-section[data-hidden="true"] {
+  display: none;
+}
+/* 语义色 */
+.rl-ok { color: #7fffaa; font-weight: 600; }
+.rl-warn { color: #ffd47a; font-weight: 600; }
+.rl-err { color: #ff8a8a; font-weight: 600; }
+.rl-block { color: #ff6b6b; font-weight: 700; }
+.rl-dim { opacity: 0.72; }
+.rl-dimmer { opacity: 0.55; }
+.rl-highlight { font-size: 13px; font-weight: 700; }
+/* 图例 */
+.rl-legend {
+  font-size: 10px;
+  opacity: 0.75;
+  margin-top: 6px;
+}
+.rl-legend__dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 4px;
+  vertical-align: middle;
 }

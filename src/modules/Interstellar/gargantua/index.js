@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import vertSrc from './blackhole.vert.glsl?raw';
 import fragSrc from './blackhole.frag.glsl?raw';
 import { createStarfieldCubeMap } from '../shared/starfield.js';
+import { createPlanetSkySprite } from '../shared/planetSky.js';
+import { createNameSprite } from '../../_shared/nameSprite.js';
 import { ACCRETION_DEFAULTS } from './accretion.js';
 
 export async function createBody({ scene, camera, renderer, controls }) {
@@ -54,79 +56,195 @@ export async function createBody({ scene, camera, renderer, controls }) {
   const ZOOM_BASE = 19;
 
   // === 行星视角:从米勒 / 曼恩 / 爱德蒙斯 三颗行星所在位置看 Gargantua ===
-  // 在 Interstellar 设定中:
-  //   · 米勒星(Miller)极靠近黑洞 —— 时间膨胀 1 小时 = 地球 7 年,基本贴 ISCO
-  //   · 曼恩星(Mann)中等距离 —— 仍在吸积盘外缘可观测的轨道上
-  //   · 爱德蒙斯星(Edmunds)位于虫洞另一端,远离黑洞
-  // 行星全部放在吸积盘平面 (y=0),跟系统 tab 一致 —— 之前 y=1.5/4/-1
-  // 的任意垂直偏移让三条轨道环悬浮在不同高度,既物理上不对,视觉上也乱。
+  // 三种轨道类型严格对齐 system/index.js 的 PLANET_DEFS:
+  //   · miller  simple      简单圆轨道 r=1.7,  ω=0.85
+  //   · mann    elliptical  倾斜椭圆 rx=4.5/rz=3.6/tilt=0.28, ω=0.21
+  //   · edmunds binary      伴星 r=7.4/ω=0.115 + 爱德蒙斯绕伴星 r=1.0/ω=0.6
   //
-  // 开普勒第三定律 ω ∝ r^-1.5:让米勒 30 秒一圈(视觉够快但不糊),
-  // 曼恩 ~120s,爱德蒙斯 ~240s。挂在 mesh.userData 上,render 里
-  // 根据 simT 算出角度。
+  // 数值跟 system/index.js 同步 —— 任何一边改,必须同步另一边,
+  // 否则不同 tab 的轨道半径 / 公转速度不一致。
+  //
+  // 行星全部放在吸积盘平面 (y=0),跟系统 tab 一致。
   const PLANET_VIEWS = {
     miller: {
-      pos: new THREE.Vector3(11, 0, 0),
+      type: 'simple',
+      pos: new THREE.Vector3(1.7, 0, 0),
       color: 0x4a8eb0,
       label: '🌊 米勒星',
-      omega: (2 * Math.PI) / 30,  // 30s/圈
+      omega: 0.85,
     },
     mann: {
-      pos: new THREE.Vector3(0, 0, -28),
+      type: 'elliptical',
+      pos: new THREE.Vector3(0, 0, -4.5),  // 起始点位于 rx 方向
+      rx: 4.5, rz: 3.6, tilt: 0.28,
       color: 0xc0d8e8,
       label: '❄️ 曼恩星',
-      // ω ∝ r^-1.5 → r=28 是 r=11 的 2.55×,所以 ω 是 0.39× → ~77s 实际
-      omega: (2 * Math.PI) / 77,
+      omega: 0.21,
     },
     edmunds: {
-      pos: new THREE.Vector3(-42, 0, -12),
+      type: 'binary',
       color: 0xb38a5a,
       label: '🏜️ 爱德蒙斯星',
-      // r=43.7 → ω 是米勒的 0.135× → ~222s
-      omega: (2 * Math.PI) / 222,
+      // 伴星:暖黄小恒星,绕黑洞缓转
+      companion: {
+        pos: new THREE.Vector3(7.4, 0, 0),
+        color: 0xffd7a0,
+        label: '⭐ 伴星',
+        omega: 0.115,
+        radius: 7.4,
+      },
+      // 爱德蒙斯行星:绕伴星快转 (相对伴星的局部坐标)
+      planet: {
+        offset: new THREE.Vector3(1.0, 0, 0),
+        omega: 0.6,
+      },
     },
   };
-  // 每颗行星放一个 MeshBasicMaterial 小球体。orbit 模式下也可见
-  // (opacity=0.55 不会喧宾夺主),让相机绕黑洞飞的时候能直观看到
-  // "3 颗行星在不同轨道上";非 orbit 视角下当前行星全亮、其它半透明。
-  // transparent: true 开启 alpha,这样非当前行星用 opacity=0.35 半透明显示。
-  const planetMeshes = {};
+  // 每颗行星放一个 sprite-based 亮星 + 名字标签。
+  // 之前用 SphereGeometry(0.55) + MeshBasicMaterial,小而半透
+  // (opacity=0.55),从相机距离 8~50 看下来就是三个无渲染感的圆圈。
+  // 换成 planetSky sprite:白色内核 + 彩色光晕 + AdditiveBlending,
+  // 看起来像"亮星",远处不会糊成圆点;附 nameSprite 标签一眼能认出
+  // 谁是谁。sprite 始终面向相机,不受 BH shader 的 depthTest:false
+  // 影响(透明物体在 opaque 之后渲染)。
+  const planetSprites = {};
   for (const [id, info] of Object.entries(PLANET_VIEWS)) {
-    const geo = new THREE.SphereGeometry(0.55, 32, 32);
-    const mat = new THREE.MeshBasicMaterial({ color: info.color, transparent: true, opacity: 0.55 });
-    const mesh = new THREE.Mesh(geo, mat);
-    // 预计算轨道半径 + 起始角(从 pos 派生)—— render 时直接用,不用每帧 atan2
-    const radius = Math.sqrt(info.pos.x ** 2 + info.pos.z ** 2);
+    if (info.type === 'binary') {
+      // 双星系统:伴星独立 sprite,爱德蒙斯作为伴星的子节点(自动跟随)
+      const cInfo = info.companion;
+      const cStartAngle = Math.atan2(cInfo.pos.z, cInfo.pos.x);
+      const cInitialPos = new THREE.Vector3(
+        Math.cos(cStartAngle) * cInfo.radius, 0,
+        Math.sin(cStartAngle) * cInfo.radius,
+      );
+      // 伴星比行星稍小(scale 1.2),它是"另一颗恒星",视觉等级跟行星不同
+      const companionSprite = createPlanetSkySprite(cInfo.color, cInitialPos, 1.2);
+      companionSprite.userData = {
+        ...companionSprite.userData,  // ← 必须保留 texture
+        ...cInfo, type: 'simple', startAngle: cStartAngle,
+      };
+      companionSprite.visible = true;
+      const cLabel = createNameSprite(cInfo.label, '#ffd7a0');
+      cLabel.position.set(0, 0.5, 0);
+      cLabel.scale.set(1.1, 0.28, 1);
+      companionSprite.add(cLabel);
+      scene.add(companionSprite);
+      planetSprites[`${id}Companion`] = companionSprite;
+
+      // 爱德蒙斯:作为伴星的子 sprite,local 位置 = 相对伴星的偏移
+      const pInfo = info.planet;
+      const edmundsSprite = createPlanetSkySprite(info.color, pInfo.offset.clone(), 1.5);
+      edmundsSprite.userData = {
+        ...edmundsSprite.userData,  // ← 必须保留 texture
+        ...pInfo, type: 'around-companion',
+        parentSprite: companionSprite,
+      };
+      edmundsSprite.visible = true;
+      const eLabel = createNameSprite(info.label, '#dfe8f5');
+      eLabel.position.set(0, 0.55, 0);
+      eLabel.scale.set(1.2, 0.3, 1);
+      edmundsSprite.add(eLabel);
+      companionSprite.add(edmundsSprite);
+      planetSprites[id] = edmundsSprite;  // edmunds 是 click target
+      continue;
+    }
+
+    // simple / elliptical:从 pos 派生起始角
+    const radius = info.type === 'elliptical' ? info.rx : Math.sqrt(info.pos.x ** 2 + info.pos.z ** 2);
     const startAngle = Math.atan2(info.pos.z, info.pos.x);
-    mesh.userData = { radius, startAngle, omega: info.omega };
-    mesh.position.set(
+    const initialPos = new THREE.Vector3(
       Math.cos(startAngle) * radius,
       0,
       Math.sin(startAngle) * radius,
     );
-    mesh.visible = true;  // 默认 orbit 模式可见
-    scene.add(mesh);
-    planetMeshes[id] = mesh;
+    // sprite scale 1.5 — 比 mesh(0.55 半径)大 ~2.7×,且 planetSky 内部
+    // 光晕直径 ≈ scale,所以"亮星"看起来又是 scale 的 ~2× → ~3 单位,
+    // 在距离 8~50 上的屏幕占比 ~3%~30%,清晰可读。
+    const sprite = createPlanetSkySprite(info.color, initialPos, 1.5);
+    // 合并而不是替换 userData —— createPlanetSkySprite 在 userData.texture
+    // 上挂了自己的 CanvasTexture(供 dispose 时释放 GPU 资源)。直接
+    // `sprite.userData = {...}` 会把 texture 引用抹掉,后续 dispose 调
+    // sprite.userData.texture.dispose() 就 throw,导致整个 tab 切换流程
+    // 中断、wormhole 工厂永远不会被加载(用户看到的就是"黑洞画面残留 +
+    // 什么新元素都不出现")。
+    sprite.userData = {
+      ...sprite.userData,  // ← 必须保留 texture
+      type: info.type,
+      radius: info.type === 'simple' ? radius : undefined,
+      rx: info.type === 'elliptical' ? info.rx : undefined,
+      rz: info.type === 'elliptical' ? info.rz : undefined,
+      startAngle, omega: info.omega,
+    };
+    sprite.visible = true;
+
+    // 名字标签 —— 贴在 sprite 上方。canvas 256x64(4:1),
+    // scale (1.2, 0.3, 1) 保持接近 4:1 不让字压扁。
+    const label = createNameSprite(info.label, '#dfe8f5');
+    label.position.set(0, 0.55, 0);
+    label.scale.set(1.2, 0.3, 1);
+    sprite.add(label);
+
+    scene.add(sprite);
+    planetSprites[id] = sprite;
   }
 
   // 每颗行星的轨道环 —— 在吸积盘平面 (y=0) 画一圈细线,
   // 直观展示行星-黑洞的空间布局。当前行星轨道环高亮,其他半透明。
+  //
+  // 三种轨道类型各自不同的环画法:
+  //   · simple     圆形环 (圆周点)
+  //   · elliptical 真椭圆环 (rx/rz 椭圆点),外面包一层 group 旋转 tilt
+  //   · binary     伴星外圈圆环 (爱德蒙斯内圈太小,跟着伴星走反而看不清,
+  //                 省略 —— Edmunds sprite 在伴星附近的小幅位移已经够说明)
+  //
+  // orbitRings 存 { wrapper, line } —— wrapper 是可能存在的 group(只用来
+  // 套 tilt 旋转),line 是真正的 Line 几何(visibility/opacity 操作都走它)。
   const orbitRings = {};
   for (const [id, info] of Object.entries(PLANET_VIEWS)) {
-    const r = Math.sqrt(info.pos.x ** 2 + info.pos.z ** 2);
-    const pts = [];
-    const segments = 96;
-    for (let i = 0; i <= segments; i++) {
-      const a = (i / segments) * Math.PI * 2;
-      pts.push(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r));
+    let line, wrapper = null;
+    if (info.type === 'elliptical') {
+      // 倾斜椭圆:group 旋转 X 轴,内部画椭圆点
+      const pts = [];
+      for (let i = 0; i <= 96; i++) {
+        const a = (i / 96) * Math.PI * 2;
+        pts.push(new THREE.Vector3(Math.cos(a) * info.rx, 0, Math.sin(a) * info.rz));
+      }
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      const mat = new THREE.LineBasicMaterial({ color: info.color, transparent: true, opacity: 0.5 });
+      line = new THREE.Line(geo, mat);
+      line.visible = false;
+      wrapper = new THREE.Group();
+      wrapper.rotation.x = info.tilt;
+      wrapper.add(line);
+      scene.add(wrapper);
+    } else if (info.type === 'binary') {
+      // 伴星外圈:简单圆 r=7.4
+      const r = info.companion.radius;
+      const pts = [];
+      for (let i = 0; i <= 96; i++) {
+        const a = (i / 96) * Math.PI * 2;
+        pts.push(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r));
+      }
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      const mat = new THREE.LineBasicMaterial({ color: info.companion.color, transparent: true, opacity: 0.5 });
+      line = new THREE.Line(geo, mat);
+      line.visible = false;
+      scene.add(line);
+    } else {
+      // simple:圆环
+      const r = Math.sqrt(info.pos.x ** 2 + info.pos.z ** 2);
+      const pts = [];
+      for (let i = 0; i <= 96; i++) {
+        const a = (i / 96) * Math.PI * 2;
+        pts.push(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r));
+      }
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      const mat = new THREE.LineBasicMaterial({ color: info.color, transparent: true, opacity: 0.5 });
+      line = new THREE.Line(geo, mat);
+      line.visible = false;
+      scene.add(line);
     }
-    const geo = new THREE.BufferGeometry().setFromPoints(pts);
-    const mat = new THREE.LineBasicMaterial({ color: info.color, transparent: true, opacity: 0.5 });
-    const ring = new THREE.Line(geo, mat);
-    ring.position.y = 0;  // 吸积盘平面,之前用 info.pos.y 会被任意垂直偏移带偏
-    ring.visible = false;
-    scene.add(ring);
-    orbitRings[id] = ring;
+    orbitRings[id] = { wrapper, line };
   }
 
   let perspective = 'orbit';
@@ -180,6 +298,12 @@ export async function createBody({ scene, camera, renderer, controls }) {
   function render(t) {
     uniforms.uTime.value = t;
     renderer.getSize(uniforms.uResolution.value);
+    // 钉死 OrbitControls.target 在世界原点:gargantua 视角下黑洞永远应该是
+    // 屏幕中心,只要 target 被用户右键拖拽偏移过(pan),BH 就会跟着偏走。
+    // 每帧 reset 一次最稳,且不影响相机绕飞 / 行星视角的 lookAt(都是 0,0,0)。
+    // 副作用:此视角下 pan 不可用——这正是我们想要的,场景里没有"偏离 BH"
+    // 的合理构图,pan 只会让用户迷路。
+    controls?.target.set(0, 0, 0);
     if (autoOrbit && !dragging) {
       orbitAngle += 0.0018;  // 全周 ~58 秒,慢但清晰可见
       camera.position.x = Math.cos(orbitAngle) * orbitRadius;
@@ -190,24 +314,47 @@ export async function createBody({ scene, camera, renderer, controls }) {
     // === 行星公转 ===
     // 每帧根据开普勒角速度算新位置 —— 行星现在跟系统 tab 一样会动,
     // 而不是钉死在初始点上。use `t` (累积 simT) 而不是 wall-clock,
-    // 这样暂停时行星也停。
-    for (const mesh of Object.values(planetMeshes)) {
-      const ud = mesh.userData;
+    // 这样暂停时行星也停。label 是 sprite 子节点,跟着 sprite 一起平移。
+    //
+    // 三种轨道类型的位置计算:
+    //   · simple:           圆轨道 (radius)
+    //   · elliptical:       椭圆轨道 (rx, rz 各自缩放)
+    //   · around-companion: 绕伴星转 (Edmunds 是伴星的子 sprite,
+    //                        Three.js 自动随伴星平移 + 旋转,我们只管局部角度)
+    for (const sprite of Object.values(planetSprites)) {
+      const ud = sprite.userData;
+      if (ud.type === 'around-companion') {
+        const phi = t * ud.omega;
+        const r = ud.offset.length();
+        sprite.position.x = Math.cos(phi) * r;
+        sprite.position.z = Math.sin(phi) * r;
+        sprite.position.y = 0;
+        continue;
+      }
       const angle = ud.startAngle + t * ud.omega;
-      mesh.position.x = Math.cos(angle) * ud.radius;
-      mesh.position.z = Math.sin(angle) * ud.radius;
-      mesh.position.y = 0;
+      if (ud.type === 'elliptical') {
+        sprite.position.x = Math.cos(angle) * ud.rx;
+        sprite.position.z = Math.sin(angle) * ud.rz;
+      } else {
+        sprite.position.x = Math.cos(angle) * ud.radius;
+        sprite.position.z = Math.sin(angle) * ud.radius;
+      }
+      sprite.position.y = 0;
     }
     // 行星视角:相机每帧根据当前行星位置重算 target,然后 lerp/blend。
     // 行星在动,所以 target 也每帧移动 —— "站在行星上看黑洞" 的感觉。
+    //
+    // 双星爱德蒙斯:sprite 是伴星子节点,local pos 不等于 world pos,
+    // 统一用 getWorldPosition 拿真实位置(simple/elliptical 时也安全)。
     if (PLANET_VIEWS[perspective]) {
-      const planetMesh = planetMeshes[perspective];
-      const planetPos = planetMesh.position;
-      const planetDist = Math.sqrt(planetPos.x * planetPos.x + planetPos.z * planetPos.z);
-      const dir = new THREE.Vector3(planetPos.x, 0, planetPos.z).normalize();
+      const planetSprite = planetSprites[perspective];
+      const planetWorldPos = new THREE.Vector3();
+      planetSprite.getWorldPosition(planetWorldPos);
+      const planetDist = Math.sqrt(planetWorldPos.x ** 2 + planetWorldPos.z ** 2);
+      const dir = new THREE.Vector3(planetWorldPos.x, 0, planetWorldPos.z).normalize();
       const offset = dir.multiplyScalar(planetDist * 0.25);
       offset.y += planetDist * 0.08;
-      planetViewTarget.copy(planetPos).add(offset);
+      planetViewTarget.copy(planetWorldPos).add(offset);
     }
     if (planetViewBlend < 1) {
       planetViewBlend = Math.min(1, planetViewBlend + 0.04);
@@ -241,14 +388,13 @@ export async function createBody({ scene, camera, renderer, controls }) {
       perspective = v;
       if (v === 'orbit') {
         // 回到环绕模式:恢复 autoOrbit,
-        // 行星小球保持可见(opacity=0.55 不会喧宾夺主),轨道环藏起来避免和吸积盘混淆
+        // 行星 sprite 保持可见(opacity=0.55 不喧宾夺主),轨道环藏起来避免和吸积盘混淆
         autoOrbit = true;
-        for (const id of Object.keys(planetMeshes)) {
-          planetMeshes[id].visible = true;
-          planetMeshes[id].material.opacity = 0.55;
-          planetMeshes[id].material.transparent = true;
+        for (const id of Object.keys(planetSprites)) {
+          planetSprites[id].visible = true;
+          planetSprites[id].material.opacity = 0.55;
         }
-        for (const id of Object.keys(orbitRings)) orbitRings[id].visible = false;
+        for (const id of Object.keys(orbitRings)) orbitRings[id].line.visible = false;
         // 把 orbit 状态同步成当前位置,松手后从这里继续,不会跳
         const x = camera.position.x;
         const z = camera.position.z;
@@ -264,13 +410,13 @@ export async function createBody({ scene, camera, renderer, controls }) {
         planetViewTarget.set(0, 28, -55);
         autoOrbit = false;
         planetViewBlend = 0;
-        for (const id of Object.keys(planetMeshes)) {
-          planetMeshes[id].visible = true;
-          planetMeshes[id].material.opacity = 1.0;
+        for (const id of Object.keys(planetSprites)) {
+          planetSprites[id].visible = true;
+          planetSprites[id].material.opacity = 1.0;
         }
         for (const id of Object.keys(orbitRings)) {
-          orbitRings[id].visible = true;
-          orbitRings[id].material.opacity = 0.65;
+          orbitRings[id].line.visible = true;
+          orbitRings[id].line.material.opacity = 0.65;
         }
       } else if (PLANET_VIEWS[v]) {
         // 行星视角:关闭 autoOrbit,把相机平滑拉到行星所在位置看向黑洞。
@@ -278,24 +424,28 @@ export async function createBody({ scene, camera, renderer, controls }) {
         // 这样保证行星在视野下方约 13° 处 —— 既看到行星,黑洞也在画面中心。
         // 曼恩和爱德蒙斯距离黑洞较远,需要更大的偏移才能让行星保持在视野内,
         // 所以偏移比例随 planetDist 缩放。
-        const planetPos = PLANET_VIEWS[v].pos;
-        const planetDist = planetPos.length();
-        const dir = planetPos.clone().normalize();
+        //
+        // 双星爱德蒙斯:sprite 是伴星子节点,local pos != world pos,
+        // 用 getWorldPosition 取真实位置。
+        const planetSprite = planetSprites[v];
+        const planetWorldPos = new THREE.Vector3();
+        planetSprite.getWorldPosition(planetWorldPos);
+        const planetDist = Math.sqrt(planetWorldPos.x ** 2 + planetWorldPos.z ** 2);
+        const dir = new THREE.Vector3(planetWorldPos.x, 0, planetWorldPos.z).normalize();
         const offset = dir.multiplyScalar(planetDist * 0.25);
         offset.y += planetDist * 0.08;
-        planetViewTarget.copy(planetPos).add(offset);
+        planetViewTarget.copy(planetWorldPos).add(offset);
         autoOrbit = false;
         planetViewBlend = 0;
         // 当前行星全亮,其它两颗行星半透明显示 —— 始终能看到整个轨道布局,
         // 让用户理解"我现在站在这颗行星上看黑洞,另外两颗在哪"。
-        for (const id of Object.keys(planetMeshes)) {
-          planetMeshes[id].visible = true;
-          planetMeshes[id].material.opacity = (id === v) ? 1.0 : 0.35;
-          planetMeshes[id].material.transparent = true;
+        for (const id of Object.keys(planetSprites)) {
+          planetSprites[id].visible = true;
+          planetSprites[id].material.opacity = (id === v) ? 1.0 : 0.35;
         }
         for (const id of Object.keys(orbitRings)) {
-          orbitRings[id].visible = true;
-          orbitRings[id].material.opacity = (id === v) ? 0.75 : 0.25;
+          orbitRings[id].line.visible = true;
+          orbitRings[id].line.material.opacity = (id === v) ? 0.75 : 0.25;
         }
       }
     }
@@ -306,15 +456,21 @@ export async function createBody({ scene, camera, renderer, controls }) {
     quad.geometry.dispose();
     mat.dispose();
     uniforms.uStars.value.dispose();
-    for (const mesh of Object.values(planetMeshes)) {
-      scene.remove(mesh);
-      mesh.geometry.dispose();
-      mesh.material.dispose();
+    for (const sprite of Object.values(planetSprites)) {
+      scene.remove(sprite);
+      sprite.material.dispose();
+      sprite.userData.texture.dispose();
+      // label 是 sprite 的子节点,dispose 单独走
+      for (const child of sprite.children) {
+        child.material?.dispose?.();
+      }
     }
-    for (const ring of Object.values(orbitRings)) {
-      scene.remove(ring);
-      ring.geometry.dispose();
-      ring.material.dispose();
+    for (const ringDef of Object.values(orbitRings)) {
+      // wrapper 是 optional 的 group(只在 elliptical 类型有),从 scene 移除
+      if (ringDef.wrapper) scene.remove(ringDef.wrapper);
+      else scene.remove(ringDef.line);
+      ringDef.line.geometry.dispose();
+      ringDef.line.material.dispose();
     }
     renderer.domElement.removeEventListener('wheel', onWheel);
     renderer.domElement.removeEventListener('pointerdown', onPointerDown);

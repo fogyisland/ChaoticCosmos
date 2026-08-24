@@ -37,6 +37,10 @@ export function createSceneHost(el, scene, camera, onResizeCb) {
   };
 
   window.addEventListener('resize', onResize);
+  // Mobile rotation: iOS Safari fires `orientationchange` slightly before
+  // the visual viewport updates. Listening for both keeps the canvas in
+  // step with the address bar collapse that often follows.
+  window.addEventListener('orientationchange', onResize);
 
   return { renderer, dispose, onResize };
 }

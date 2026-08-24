@@ -545,7 +545,11 @@ function createInfoPanel() {
   // Right side of the canvas. Below the recording button / TB icons in
   // the top header (top-16 ≈ 64px). Pointer-events on the header only
   // so the rest of the panel doesn't block clicks on the canvas.
-  root.className = 'absolute top-16 right-3 z-20 glass-panel pointer-events-none max-w-[300px]';
+  // Mobile: capped at min(260px, viewport-24px) so the panel doesn't
+  // sprawl over the whole canvas on a 360-wide phone. Desktop: 320px
+  // which gives the long-form explanations room to breathe without
+  // truncating mid-sentence.
+  root.className = 'absolute top-16 right-3 z-20 glass-panel pointer-events-none max-w-[min(260px,calc(100vw-24px))] md:max-w-[320px]';
   root.style.fontFamily = '-apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
   root.style.color = '#e7e7ea';
   root.style.fontSize = '11px';

@@ -11,7 +11,10 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "sandbox-check": "node scripts/sandbox-check.mjs",
-    "lint:sandbox": "node scripts/sandbox-check.mjs"
+    "lint:sandbox": "node scripts/sandbox-check.mjs",
+    "build:xhs": "node xiaohongshu/build.mjs",
+    "publish:server": "node scripts/publish-server.mjs",
+    "start": "PORT=8890 node publish/server.mjs"
   },
   "dependencies": {
     "lil-gui": "^0.20.0",

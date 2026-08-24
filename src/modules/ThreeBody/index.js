@@ -38,7 +38,7 @@ export function createThreeBody(el, opts = {}) {
   const badge = document.createElement('div');
   badge.style.cssText = `
     position: absolute;
-    bottom: 12px;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
     right: 12px;
     padding: 8px 14px;
     border-radius: 999px;
@@ -58,9 +58,10 @@ export function createThreeBody(el, opts = {}) {
   const card = document.createElement('div');
   card.style.cssText = `
     position: absolute;
-    bottom: 60px;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 60px);
     right: 12px;
     width: 320px;
+    max-width: min(320px, calc(100vw - 24px));
     max-height: 70vh;
     overflow-y: auto;
     padding: 14px 16px;
@@ -104,16 +105,32 @@ export function createThreeBody(el, opts = {}) {
   deathOverlay.appendChild(deathText);
   el.appendChild(deathOverlay);
 
-  // Death-counter line in the annotation. The annotation itself is owned by
-  // the renderer; we keep an alias div here so we can update it from
-  // index.js without crossing the renderer boundary. Sits at the bottom-
-  // left corner; the ViewerPad stacks directly above it so the entire
-  // UI lives on the left edge and the scene is unobstructed.
-  const civHud = document.createElement('div');
-  civHud.style.cssText = `
+  // Left-edge stack: civHud (三体文明 annotation) + diagPanel (实时诊断).
+  // Both panels used to be positioned independently — civHud bottom-left,
+  // diagPanel top-right under lil-gui. The user wanted them grouped on
+  // the left with diag on top, so a flex column wrapper owns the
+  // positioning and the two children just stack.
+  const leftStack = document.createElement('div');
+  leftStack.style.cssText = `
     position: absolute;
     left: 12px;
     bottom: 12px;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    pointer-events: none;
+    z-index: 5;
+  `;
+  el.appendChild(leftStack);
+
+  // Death-counter line in the annotation. The annotation itself is owned by
+  // the renderer; we keep an alias div here so we can update it from
+  // index.js without crossing the renderer boundary. Sits at the bottom-
+  // left corner; the entire
+  // UI lives on the left edge and the scene is unobstructed.
+  const civHud = document.createElement('div');
+  civHud.style.cssText = `
     padding: 8px 12px;
     background: rgba(20,20,26,0.6);
     -webkit-backdrop-filter: blur(8px);
@@ -123,87 +140,24 @@ export function createThreeBody(el, opts = {}) {
     border-radius: 10px;
     border: 1px solid rgba(255,255,255,0.08);
     pointer-events: none;
-    z-index: 5;
-    min-width: 200px;
+    min-width: min(200px, calc(100vw - 24px));
+    max-width: min(300px, calc(100vw - 24px));
   `;
-  el.appendChild(civHud);
 
-  // Formula / explanation panel on the right side, below lil-gui. Shows
-  // the physics formulas and detection thresholds in one place so the
-  // user can verify what the demo is computing.
-  const formulaPanel = document.createElement('div');
-  formulaPanel.style.cssText = `
-    position: absolute;
-    top: 282px;
-    right: 12px;
-    width: 260px;
-    max-height: calc(100vh - 300px);
-    overflow-y: auto;
-    padding: 12px 14px;
-    background: rgba(20,20,26,0.65);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
-    color: #c8c8d0;
-    font: 11px/1.55 -apple-system, system-ui, "PingFang SC", "Microsoft YaHei", monospace;
-    border-radius: 10px;
-    border: 1px solid rgba(255,255,255,0.08);
-    pointer-events: none;
-    z-index: 5;
-  `;
-  formulaPanel.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:12px">
-      <span style="font-weight:600;color:#ff5b7c">📐 计算公式与判定</span>
-      <span style="font-weight:400;color:#888;font-size:10px;opacity:0.6">按 ? 隐藏</span>
-    </div>
-
-    <div style="margin-top:6px;color:#ffca28">▸ 引力 (含 softening)</div>
-    <div style="padding-left:8px">F = G·m₁·m₂ / (r² + ε²)</div>
-    <div style="padding-left:8px;opacity:0.6">恒星间 ε²=100 · 行星 ε²=400</div>
-
-    <div style="margin-top:8px;color:#42a5f5">▸ 数值积分</div>
-    <div style="padding-left:8px">RK4 · dt=0.05 (细分步)</div>
-    <div style="padding-left:8px;opacity:0.6">每帧最多累积 0.5s 仿真时间</div>
-
-    <div style="margin-top:8px;color:#66bb6a">▸ 恒/乱纪元判定</div>
-    <div style="padding-left:8px">ratio = (max−min)/min</div>
-    <div style="padding-left:8px">ratio &lt; 0.5 → 恒纪元</div>
-    <div style="padding-left:8px">ratio ≥ 0.5 → 乱纪元</div>
-    <div style="padding-left:8px;opacity:0.6">窗口: 30 simT 滚动采样</div>
-
-    <div style="margin-top:8px;color:#ff6688">▸ 极端判定</div>
-    <div style="padding-left:8px">加热范围: 180 单位</div>
-    <div style="padding-left:8px">三日凌空可视: 260 单位</div>
-    <div style="padding-left:8px">炼狱: 2+ 颗恒星在加热范围</div>
-    <div style="padding-left:8px">炙烤: 1 颗恒星 &lt; 25 单位</div>
-    <div style="padding-left:8px">近飞: 1 颗恒星 25–180 单位</div>
-    <div style="padding-left:8px">寒冰: 0 颗恒星在加热范围 且 质心 &gt;600</div>
-    <div style="padding-left:8px">极端: 炼狱+寒冰 在 5 simT 内都出现过</div>
-
-    <div style="margin-top:8px;color:#ff8b3d">▸ 文明消亡</div>
-    <div style="padding-left:8px">当前 炼狱+寒冰 同时 (5 simT 内重叠)</div>
-    <div style="padding-left:8px">持续 &gt; 4 simT 触发</div>
-    <div style="padding-left:8px">三日凌空 (3 颗均在加热范围) &gt; 3 simT 触发</div>
-    <div style="padding-left:8px">单星表面炙烤 (距 &lt; 25 单位) &gt; 6 simT 触发</div>
-    <div style="padding-left:8px">每次消亡冷却 12 simT</div>
-
-    <div style="margin-top:8px;color:#aaa">▸ 飞星阈值</div>
-    <div style="padding-left:8px">角速度 &gt; 0.45 rad/s</div>
-    <div style="padding-left:8px;opacity:0.6">(≈ 视角变化 26°/秒)</div>
-  `;
-  // Cap formulaPanel so the live diagnostic panel below has room.
-  formulaPanel.style.maxHeight = '240px';
-  el.appendChild(formulaPanel);
-
-  // Live diagnostic panel — sits below the formula panel on the right.
-  // Shows current era, planet temperature estimate, closest-star distance,
-  // time-in-era, and a rolling log of recent era transitions. Updated
-  // every frame so the 乱纪元↔恒纪元 conversion is visible as it happens.
+  // Live diagnostic panel — sits on the left edge, above civHud in the
+  // leftStack flex column. Shows current era, planet temperature
+  // estimate, closest-star distance, time-in-era, and a rolling log of
+  // recent era transitions. Updated every frame so the 乱纪元↔恒纪元
+  // conversion is visible as it happens.
+  //
+  // pointer-events: auto (opt back in from the wrapper's `none`) so the
+  // overflow-y scrollbar is usable. Without this, pointer-events: none
+  // cascades from the flex wrapper and the scroll wheel + drag-scroll
+  // both pass through to the canvas underneath.
   const diagPanel = document.createElement('div');
   diagPanel.style.cssText = `
-    position: absolute;
-    top: 540px;
-    right: 12px;
     width: 260px;
+    max-width: calc(100vw - 24px);
     max-height: calc(100vh - 600px);
     overflow-y: auto;
     padding: 12px 14px;
@@ -214,10 +168,17 @@ export function createThreeBody(el, opts = {}) {
     font: 11px/1.55 -apple-system, system-ui, "PingFang SC", "Microsoft YaHei", monospace;
     border-radius: 10px;
     border: 1px solid rgba(255,255,255,0.08);
-    pointer-events: none;
-    z-index: 5;
+    pointer-events: auto;
   `;
-  el.appendChild(diagPanel);
+  // Mobile (max-width: 767px) — index.css 的 .tb-diag 把
+  // max-height: calc(100vh - 600px) (小屏 clamp 到 0) 改成 30vh,
+  // 否则诊断面板在 iPhone SE 之类的 568 高屏直接消失。布局由父级
+  // flex column 控制,所以不再需要 .tb-panel-bottom 那条定位覆盖。
+  diagPanel.classList.add('tb-diag');
+  // Order matters in flex column — first DOM child is on top.
+  // diagPanel first (上), civHud second (下), per user request.
+  leftStack.appendChild(diagPanel);
+  leftStack.appendChild(civHud);
 
   function hideCard() {
     card.style.display = 'none';
@@ -227,29 +188,8 @@ export function createThreeBody(el, opts = {}) {
     if (!card.contains(e.target) && e.target !== badge) hideCard();
   });
 
-  // Toggle formula / diag panel visibility. The header icons in App.jsx
-  // call setShowFormulaPanel / setShowDiagPanel; `?` key still works as
-  // a keyboard shortcut for the formula panel.
-  let formulaVisible = opts.showFormula !== false;
-  formulaPanel.style.display = formulaVisible ? '' : 'none';
-  let diagVisible = opts.showDiag !== false;
-  diagPanel.style.display = diagVisible ? '' : 'none';
-  const setFormulaVisible = (v) => {
-    formulaVisible = !!v;
-    formulaPanel.style.display = formulaVisible ? '' : 'none';
-  };
-  const setDiagVisible = (v) => {
-    diagVisible = !!v;
-    diagPanel.style.display = diagVisible ? '' : 'none';
-  };
-  const onFormulaToggleKey = (e) => {
-    if (e.key !== '?') return;
-    const tag = (e.target && e.target.tagName || '').toLowerCase();
-    if (tag === 'input' || tag === 'textarea') return;
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    setFormulaVisible(!formulaVisible);
-  };
-  window.addEventListener('keydown', onFormulaToggleKey);
+  // diagPanel is always visible — the header 📊 toggle was removed. The
+  // formula content lives in the ❓ help modal.
 
   const eraDetector = createEraDetector(30);
   const flyingStarTracker = createFlyingStarTracker();
@@ -956,8 +896,6 @@ export function createThreeBody(el, opts = {}) {
     },
     setSpeed(v) { speed = v; },
     setZoom(v) { r.setZoom(v); },
-    setShowFormulaPanel: setFormulaVisible,
-    setShowDiagPanel: setDiagVisible,
     setStarSize(which, radius) { r.setStarSize(which, radius); },
     setShowBodyNames(show) { r.setShowBodyNames(show); },
     setChaos(v) {
@@ -990,9 +928,6 @@ export function createThreeBody(el, opts = {}) {
       // instantaneous impulse, since planet starts at M=0.001 and the
       // mass just becomes 5 mid-trajectory (smooth in the integrator).
     },
-    pan(dx, dy) { r.pan(dx, dy); },
-    rotateY(rad) { r.rotateY(rad); },
-    resetView() { r.resetView(); },
     isStarted() { return started; },
     toggleStart() {
       if (started) {
@@ -1053,13 +988,10 @@ export function createThreeBody(el, opts = {}) {
     dispose() {
       cancelAnimationFrame(raf);
       r.dispose();
-      window.removeEventListener('keydown', onFormulaToggleKey);
       if (el.contains(badge)) el.removeChild(badge);
       if (el.contains(card)) el.removeChild(card);
       if (el.contains(deathOverlay)) el.removeChild(deathOverlay);
-      if (el.contains(civHud)) el.removeChild(civHud);
-      if (el.contains(formulaPanel)) el.removeChild(formulaPanel);
-      if (el.contains(diagPanel)) el.removeChild(diagPanel);
+      if (el.contains(leftStack)) el.removeChild(leftStack);
     },
   };
 }

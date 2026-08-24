@@ -134,18 +134,24 @@ export function createRocketRenderer(el) {
   // local frame so the 23.44° axial tilt carries the orbit plane along
   // with Earth (just like the real Moon, which orbits Earth's equator
   // not the ecliptic).
-  const MOON_R = 0.36;
+  const MOON_R = 0.42;
   const MOON_ORBIT_R = 3.0;       // 2x Earth radius — visible drift
   const MOON_PERIOD = 22;         // seconds for one full orbit
   const moonTex = createMoonTexture(512, 256);
   const moon = new THREE.Mesh(
-    new THREE.SphereGeometry(MOON_R, 48, 32),
+    // Higher segment count (96/64 vs 48/32) so the moon's silhouette
+    // and terminator shading read smoothly at default zoom — low-poly
+    // moons look "lumpy" when the user zooms in.
+    new THREE.SphereGeometry(MOON_R, 96, 64),
     new THREE.MeshStandardMaterial({
       map: moonTex,
       roughness: 0.95,
       metalness: 0.0,
-      emissive: new THREE.Color(0x222233),
-      emissiveIntensity: 0.35,
+      // Earth-shine on the dark side: a faint cool glow so the moon
+      // never goes pitch-black. Boosted intensity (0.35 → 0.55) so the
+      // procedural craters/maria are visible on the night hemisphere too.
+      emissive: new THREE.Color(0x303040),
+      emissiveIntensity: 0.55,
     }),
   );
   earthGroup.add(moon);
@@ -216,12 +222,63 @@ export function createRocketRenderer(el) {
   );
   earthGroup.add(axis);
 
-  // Stars
-  const starGeo = new THREE.BufferGeometry();
-  const starPos = new Float32Array(800 * 3);
-  for (let i = 0; i < starPos.length; i++) starPos[i] = (Math.random() - 0.5) * 80;
-  starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
-  scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0x99aacc, size: 0.06, sizeAttenuation: true })));
+  // Stars — sprite-based soft glow rather than the old Points pixel dots.
+  // Each star is a Sprite with a shared radial-gradient CanvasTexture
+  // (additive blending so the bright core "pops" against the dark sky).
+  // Sizes and colors vary across 3 layers (dim / medium / bright) so the
+  // field reads with natural depth instead of uniform pinpricks.
+  const starTex = createStarSpriteTexture();
+  const stars = [];
+  const STAR_COUNT = 260;
+  const STAR_RADIUS = 80;
+  for (let i = 0; i < STAR_COUNT; i++) {
+    const r = STAR_RADIUS * (0.6 + Math.random() * 0.4);
+    // Uniform sphere distribution (avoid clumping at poles).
+    const u = Math.random();
+    const v = Math.random();
+    const theta = 2 * Math.PI * u;
+    const phi = Math.acos(2 * v - 1);
+    const px = r * Math.sin(phi) * Math.cos(theta);
+    const py = r * Math.sin(phi) * Math.sin(theta);
+    const pz = r * Math.cos(phi);
+    // Layer roll: 60% dim, 28% medium, 12% bright — heavy on the small
+    // majority (matches real night sky) with a few visible "key" stars
+    // to anchor the eye.
+    const roll = Math.random();
+    let scale, opacity, color;
+    if (roll < 0.60) {
+      const s = 0.05 + Math.random() * 0.05;
+      scale = s;
+      opacity = 0.40 + Math.random() * 0.25;
+      color = 0xccddee;
+    } else if (roll < 0.88) {
+      const s = 0.10 + Math.random() * 0.10;
+      scale = s;
+      opacity = 0.70 + Math.random() * 0.20;
+      // Mild color tint: white / warm yellow / cool blue.
+      const tint = Math.random();
+      color = tint < 0.7 ? 0xffffff : (tint < 0.9 ? 0xffe6c0 : 0xbcd6ff);
+    } else {
+      const s = 0.20 + Math.random() * 0.15;
+      scale = s;
+      opacity = 1.0;
+      const tint = Math.random();
+      color = tint < 0.5 ? 0xffffff : (tint < 0.8 ? 0xfff0d0 : 0xc8e0ff);
+    }
+    const mat = new THREE.SpriteMaterial({
+      map: starTex,
+      color,
+      transparent: true,
+      opacity,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const sprite = new THREE.Sprite(mat);
+    sprite.scale.set(scale, scale, 1);
+    sprite.position.set(px, py, pz);
+    scene.add(sprite);
+    stars.push(sprite);
+  }
 
   // Sun — procedural plasma disc + multi-layer corona + chromosphere +
   // lens flare. Same factory as QueqiaoRelay so the sun reads as a real
@@ -649,7 +706,7 @@ export function createRocketRenderer(el) {
   function createControlPanel(hostEl) {
     const root = document.createElement('div');
     root.className =
-      'absolute bottom-20 right-4 z-20 glass-panel flex gap-2 px-3 py-2 pointer-events-none';
+      'absolute safe-bottom-20 right-4 z-20 glass-panel flex gap-2 px-3 py-2 pointer-events-none';
     hostEl.appendChild(root);
 
     const primary = document.createElement('button');
@@ -753,15 +810,20 @@ export function createRocketRenderer(el) {
     padMarker.material.dispose();
     pole.geometry.dispose();
     pole.material.dispose();
-    starGeo.dispose();
+    // Sprite stars: each Sprite owns its own SpriteMaterial (so we can vary
+    // opacity/color per star), but they share the starTex texture. Walk
+    // the array, drop each from the scene, free its material, then free
+    // the shared texture last.
+    for (const s of stars) {
+      scene.remove(s);
+      s.material.dispose();
+    }
+    starTex.dispose();
     moon.geometry.dispose();
     moon.material.dispose();
     moonTex.dispose();
     moonOrbitRing.geometry.dispose();
     moonOrbitRing.material.dispose();
-    scene.children
-      .filter((o) => o.isPoints)
-      .forEach((p) => { p.material.dispose(); });
     hud.dispose();
     controlPanel.dispose();
     controls.dispose();
@@ -788,60 +850,57 @@ export function createRocketRenderer(el) {
 // ---- HUD ----
 // DOM-managed outside React; render.js owns create/destroy.
 function createHud(hostEl) {
+  // All visual styling lives in index.css under .rl-* classes — see the
+  // "火箭评估 HUD" block there. Only `data-*` attributes and one inline
+  // width style on the progress fill remain here, because they need to
+  // track runtime state (progress %, blocked flag, hidden sections).
   const root = document.createElement('div');
-  root.className = 'absolute top-16 left-3 z-20 glass-panel px-3 py-2 text-xs leading-relaxed pointer-events-none max-w-[280px]';
-  root.style.fontFamily = '-apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
-  root.style.color = '#e7e7ea';
-  root.style.minWidth = '220px';
+  root.className = 'absolute top-16 left-3 z-20 glass-panel px-3 py-2 text-xs leading-relaxed pointer-events-none rl-hud';
   hostEl.appendChild(root);
 
   const titleEl = document.createElement('div');
-  titleEl.style.fontWeight = '700';
-  titleEl.style.fontSize = '13px';
-  titleEl.style.color = '#ff5b7c';
-  titleEl.style.marginBottom = '6px';
+  titleEl.className = 'rl-hud__title';
   titleEl.textContent = '🚀 火箭任务控制台';
   root.appendChild(titleEl);
 
-  const progressEl = document.createElement('div');
-  progressEl.style.marginBottom = '6px';
-  root.appendChild(progressEl);
+  // Progress bar — real CSS bar. ASCII ▓░ string looked like a 1990s
+  // terminal in a glass-morphism UI; the CSS version animates smoothly
+  // and recolors on data-state change.
+  const progressWrap = document.createElement('div');
+  progressWrap.className = 'rl-progress';
+  const track = document.createElement('div');
+  track.className = 'rl-progress__track';
+  const fill = document.createElement('div');
+  fill.className = 'rl-progress__fill';
+  track.appendChild(fill);
+  const progressText = document.createElement('span');
+  progressText.className = 'rl-progress__text';
+  progressWrap.append(track, progressText);
+  root.appendChild(progressWrap);
 
   const stageEl = document.createElement('div');
-  stageEl.style.fontSize = '11px';
-  stageEl.style.opacity = '0.85';
+  stageEl.className = 'rl-stage';
   root.appendChild(stageEl);
 
   const envEl = document.createElement('div');
-  envEl.style.fontSize = '11px';
-  envEl.style.opacity = '0.8';
-  envEl.style.marginTop = '6px';
+  envEl.className = 'rl-env';
   root.appendChild(envEl);
 
   const rocketEl = document.createElement('div');
-  rocketEl.style.fontSize = '11px';
-  rocketEl.style.marginTop = '4px';
+  rocketEl.className = 'rl-rocket';
   root.appendChild(rocketEl);
 
   const evalEl = document.createElement('div');
-  evalEl.style.fontSize = '11px';
-  evalEl.style.marginTop = '8px';
-  evalEl.style.paddingTop = '6px';
-  evalEl.style.borderTop = '1px solid rgba(255,255,255,0.1)';
+  evalEl.className = 'rl-section';
   root.appendChild(evalEl);
 
   const sepEl = document.createElement('div');
-  sepEl.style.fontSize = '11px';
-  sepEl.style.marginTop = '8px';
-  sepEl.style.paddingTop = '6px';
-  sepEl.style.borderTop = '1px solid rgba(255,255,255,0.1)';
-  sepEl.style.display = 'none';
+  sepEl.className = 'rl-section';
+  sepEl.dataset.hidden = 'true';
   root.appendChild(sepEl);
 
   const legendEl = document.createElement('div');
-  legendEl.style.fontSize = '10px';
-  legendEl.style.opacity = '0.7';
-  legendEl.style.marginTop = '6px';
+  legendEl.className = 'rl-legend';
   root.appendChild(legendEl);
 
   let mode = 'launch';
@@ -855,7 +914,7 @@ function createHud(hostEl) {
 
   function setLegend(items) {
     legendEl.innerHTML = items.map((it) =>
-      `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${it.color};margin-right:4px;vertical-align:middle"></span>${it.label}<br/>`
+      `<div><span class="rl-legend__dot" style="background:${it.color}"></span>${it.label}</div>`
     ).join('');
   }
 
@@ -885,7 +944,7 @@ function createHud(hostEl) {
 
   function setMode(m) {
     mode = m;
-    sepEl.style.display = m === 'separation' ? 'block' : 'none';
+    sepEl.dataset.hidden = m === 'separation' ? 'false' : 'true';
     renderHud();
   }
 
@@ -904,40 +963,51 @@ function createHud(hostEl) {
   }
 
   function renderHud() {
-    // Progress bar — red tint when launch is blocked, otherwise cyan.
-    const filled = Math.floor(progress * 16);
-    const bar = '▓'.repeat(filled) + '░'.repeat(16 - filled);
-    if (blocked) {
-      progressEl.innerHTML = `<span style="color:#ff6b6b">[${bar}] ⛔ 发射中止</span>`;
-    } else {
-      progressEl.textContent = `[${bar}] ${Math.floor(progress * 100)}%`;
-    }
-    stageEl.textContent = blocked ? `阶段: ${stage}` : `阶段: ${stage}`;
+    // Progress bar
+    progressWrap.dataset.state = blocked ? 'blocked' : 'ok';
+    fill.style.width = `${Math.max(0, Math.min(1, progress)) * 100}%`;
+    progressText.textContent = `${Math.floor(progress * 100)}%`;
+
+    // Stage — bold (12.5px / 600), recolored on blocked.
+    stageEl.dataset.state = blocked ? 'blocked' : 'ok';
     if (blocked && blockReasons.length) {
-      stageEl.innerHTML = `<span style="color:#ff6b6b">⛔ ${stage}</span><br/>` +
-        `<span style="opacity:0.85;color:#ffb0b0;font-size:10px">${blockReasons.join(' · ')}</span>`;
+      stageEl.replaceChildren();
+      const head = document.createElement('span');
+      head.textContent = `⛔ ${stage}`;
+      const reasons = document.createElement('span');
+      reasons.className = 'rl-stage__reasons';
+      reasons.textContent = blockReasons.join(' · ');
+      stageEl.append(head, reasons);
+    } else {
+      stageEl.textContent = stage;
     }
     if (failureVisual) {
-      // Show "💥 失效原因" so the user can connect the visual to the eval
-      const oldHtml = stageEl.innerHTML;
-      stageEl.innerHTML = oldHtml +
-        (oldHtml ? '<br/>' : '') +
-        `<span style="color:#ffb060;font-size:10px">💥 ${failureVisual}</span>`;
+      const fail = document.createElement('span');
+      fail.className = 'rl-stage__failure';
+      fail.textContent = `💥 ${failureVisual}`;
+      stageEl.appendChild(fail);
     }
+
     if (summary) {
+      // envEl keeps the pre-line \n so pad / weather sit on one row
+      // and the orbit target on a second.
+      envEl.style.whiteSpace = 'pre-line';
       envEl.textContent = `${summary.padName} · ${summary.weatherName}\n${summary.targetOrbit}`;
       const rt = (summary.rocketType || 'cz8').toUpperCase();
-      rocketEl.innerHTML = `🚀 ${rt} · 主载荷 ${summary.primaryMassKg}kg / ${summary.primaryVolumeM3}m³ · 次星 ×${summary.secCount} @ ${summary.secEjectSpeed}m/s`;
+      // Highlight the payload mass — it's the most-likely-to-care-about
+      // number for a viewer evaluating fit.
+      rocketEl.innerHTML = `🚀 ${rt} · 主载荷 <span class="rl-highlight">${summary.primaryMassKg}kg</span> / ${summary.primaryVolumeM3}m³ · 次星 ×${summary.secCount} @ ${summary.secEjectSpeed}m/s`;
       // Eval result — show the SELECTED rocket's status, not the best
       // alternative. The user wants to know "is MY rocket OK?" and if
       // not, why not. Viable alternatives are listed as a hint.
       const selected = summary.allEvals.find((r) => r.rocketId === summary.rocketType);
       if (selected && selected.viable) {
+        const cls = selected.marginal ? 'rl-warn' : 'rl-ok';
         const mark = selected.marginal ? '⚠' : '✓';
-        const color = selected.marginal ? '#ffd47a' : '#7fffaa';
-        evalEl.innerHTML = `<span style="color:${color}">${mark} ${selected.rocketName}</span><br/>` +
-          `利用率 ${selected.metrics.loadFactorPercentage} · 成功率 ${selected.estimatedSuccessRate}<br/>` +
-          `<span style="opacity:0.7">剩余裕度 ${selected.metrics.remainingMassMarginKg} kg</span>`;
+        evalEl.innerHTML =
+          `<div><span class="${cls}">${mark} ${selected.rocketName}</span></div>` +
+          `<div>利用率 ${selected.metrics.loadFactorPercentage} · 成功率 ${selected.estimatedSuccessRate}</div>` +
+          `<div class="rl-dim">剩余裕度 ${selected.metrics.remainingMassMarginKg} kg</div>`;
       } else if (selected) {
         // Selected rocket is infeasible — surface the failure reasons
         // and list the viable alternatives so the user can switch.
@@ -946,16 +1016,18 @@ function createHud(hostEl) {
           .filter((r) => r.viable)
           .map((r) => r.rocketId.toUpperCase())
           .join(', ') || '无';
-        evalEl.innerHTML = `<span style="color:#ff8a8a">✗ ${(selected.rocketId || '').toUpperCase()} 不适用</span><br/>` +
-          `<span style="opacity:0.85">${reasons || '原因未知'}</span><br/>` +
-          `<span style="opacity:0.6;font-size:10px">其他可用: ${alternatives}</span>`;
+        evalEl.innerHTML =
+          `<div><span class="rl-err">✗ ${(selected.rocketId || '').toUpperCase()} 不适用</span></div>` +
+          `<div class="rl-dim">${reasons || '原因未知'}</div>` +
+          `<div class="rl-dimmer">其他可用: ${alternatives}</div>`;
       } else {
         // No eval found for the selected rocketId (defensive)
-        evalEl.innerHTML = `<span style="color:#aaa">无数据</span>`;
+        evalEl.innerHTML = `<span class="rl-dim">无数据</span>`;
       }
     }
+
     if (separation && mode === 'separation') {
-      const safeColor = separation.isSafe ? '#7fffaa' : '#ff8a8a';
+      const safeCls = separation.isSafe ? 'rl-ok' : 'rl-err';
       const safeMark = separation.isSafe ? '✓' : '✗';
       const pairText = separation.closestPair ? `${separation.closestPair[0]} ↔ ${separation.closestPair[1]}` : '—';
       const approachM = separation.closestApproachM.toFixed ? separation.closestApproachM.toFixed(1) : separation.closestApproachM;
@@ -964,9 +1036,9 @@ function createHud(hostEl) {
         `🛰 分离阶段 · T+${separation.wallTimeSec.toFixed(1)}s<br/>` +
         `轨道 ${separation.orbitType} @ ${separation.orbitAltitudeKm}km${incText}<br/>` +
         `次星 ${separation.satelliteCount} 颗<br/>` +
-        `最小距离 <span style="color:${safeColor};font-weight:700">${approachM}m ${safeMark}</span><br/>` +
-        `<span style="opacity:0.7">最接近对 ${pairText}</span><br/>` +
-        `<span style="opacity:0.7">@ T+${(separation.timeOfClosestSec / 60).toFixed(1)}min</span>`;
+        `最小距离 <span class="${safeCls}">${approachM}m ${safeMark}</span><br/>` +
+        `<span class="rl-dim">最接近对 ${pairText}</span><br/>` +
+        `<span class="rl-dim">@ T+${(separation.timeOfClosestSec / 60).toFixed(1)}min</span>`;
     }
   }
 
@@ -1090,5 +1162,34 @@ function createMoonTexture(W = 512, H = 256) {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   tex.wrapS = THREE.RepeatWrapping;
+  return tex;
+}
+
+// Soft radial-gradient sprite texture shared by every star in the
+// RocketLaunch scene. Replaces the old Points pixel dots — a sprite
+// with AdditiveBlending gives each star a glow halo that reads as a
+// real point of light instead of a uniform pixel. Color/opacity are
+// applied per-sprite via SpriteMaterial, so this single texture is
+// all we need.
+function createStarSpriteTexture() {
+  const SIZE = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = SIZE;
+  const ctx = canvas.getContext('2d');
+  const cx = SIZE / 2, cy = SIZE / 2;
+  // Three-stop gradient: solid bright core, soft mid, transparent edge.
+  // AdditiveBlending makes the bright core "pop" while the soft edge
+  // fades into the starfield without a hard pixel boundary.
+  const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, cx);
+  grad.addColorStop(0,    'rgba(255, 255, 255, 1.0)');
+  grad.addColorStop(0.30, 'rgba(255, 255, 255, 0.55)');
+  grad.addColorStop(0.65, 'rgba(255, 255, 255, 0.15)');
+  grad.addColorStop(1,    'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, SIZE, SIZE);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   return tex;
 }

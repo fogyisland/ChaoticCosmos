@@ -86,15 +86,27 @@ function buildRocket(rocketId) {
     fin.rotation.y = a;
     stage1Group.add(fin);
   }
-  // Stage 1 main flame
+  // Stage 1 main flame — two-layer plume (bright core + wider orange
+  // halo). Additive blending lets the core "punch through" the halo so
+  // the plume reads as a single glowing jet rather than a flat cone.
+  // The halo is animated with a separate (slower) cycle so the plume
+  // looks alive instead of pulsing in lockstep.
   const flame1Mat = new THREE.MeshBasicMaterial({
-    color: 0xff8a2a, transparent: true, opacity: 0.95,
+    color: 0xffe8c0, transparent: true, opacity: 0.98,
     blending: THREE.AdditiveBlending, depthWrite: false,
   });
-  const flame1 = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.30, 14), flame1Mat);
+  const flame1 = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.22, 14), flame1Mat);
   flame1.position.y = -0.10 * dim.scale;
   flame1.rotation.x = Math.PI; // tip points down
   stage1Group.add(flame1);
+  const flame1HaloMat = new THREE.MeshBasicMaterial({
+    color: 0xff7a30, transparent: true, opacity: 0.55,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  const flame1Halo = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.42, 14), flame1HaloMat);
+  flame1Halo.position.y = -0.10 * dim.scale;
+  flame1Halo.rotation.x = Math.PI;
+  stage1Group.add(flame1Halo);
   group.add(stage1Group);
 
   // Interstage
@@ -121,13 +133,21 @@ function buildRocket(rocketId) {
   engineBell.position.y = -0.005;
   stage2Group.add(engineBell);
   const flame2Mat = new THREE.MeshBasicMaterial({
-    color: 0xffe6a0, transparent: true, opacity: 0.85,
+    color: 0xffe6a0, transparent: true, opacity: 0.95,
     blending: THREE.AdditiveBlending, depthWrite: false,
   });
-  const flame2 = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.18, 12), flame2Mat);
+  const flame2 = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.13, 12), flame2Mat);
   flame2.position.y = -0.06 * dim.scale;
   flame2.rotation.x = Math.PI;
   stage2Group.add(flame2);
+  const flame2HaloMat = new THREE.MeshBasicMaterial({
+    color: 0xff8830, transparent: true, opacity: 0.50,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  const flame2Halo = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.26, 12), flame2HaloMat);
+  flame2Halo.position.y = -0.06 * dim.scale;
+  flame2Halo.rotation.x = Math.PI;
+  stage2Group.add(flame2Halo);
   stage2Group.position.y = 0.32 * dim.scale;
   group.add(stage2Group);
 
@@ -156,7 +176,7 @@ function buildRocket(rocketId) {
   group.add(payloadGroup);
 
   // The whole rocket sits with its base at local y=0; pad will be at (1.5, 0, 0).
-  return { group, stage1Group, stage2Group, fairingGroup, payloadGroup, flame1, flame2, dim };
+  return { group, stage1Group, stage2Group, fairingGroup, payloadGroup, flame1, flame1Halo, flame2, flame2Halo, dim };
 }
 
 // Surface position of a (lat°, long°) point on Earth. With Earth at
@@ -368,21 +388,30 @@ export function createLaunch(parent) {
   // called for them once they exist (see line ~834).
 
   // Trajectory tube (full curve, dimmed). Active fill is drawn on top
-  // as a thinner bright tube.
+  // as a brighter tube. Tube radius bumped from 0.015 → 0.025 so the
+  // planned path reads clearly from the default camera distance; opacity
+  // 0.18 → 0.32 so the dimmed preview doesn't disappear against the dark
+  // sky.
   const trailMat = new THREE.MeshBasicMaterial({
-    color: 0x88aacc, transparent: true, opacity: 0.18, depthWrite: false,
+    color: 0xa8c8e8, transparent: true, opacity: 0.32, depthWrite: false,
   });
-  const trailMesh = new THREE.Mesh(new THREE.TubeGeometry(trajectory.curve, 80, 0.015, 6, false), trailMat);
+  const trailMesh = new THREE.Mesh(new THREE.TubeGeometry(trajectory.curve, 80, 0.025, 6, false), trailMat);
   root.add(trailMesh);
 
-  // Active "filled" portion of the trail — geometry rebuilt per frame
-  // since the length changes. Use LineBasicMaterial on a Line for cheap
-  // re-tessellation.
-  const filledMat = new THREE.LineBasicMaterial({
-    color: 0xffe080, transparent: true, opacity: 0.85, linewidth: 2,
+  // Active "filled" portion of the trail — a thin tube mesh rebuilt per
+  // frame (length changes as the rocket flies). Mesh + MeshBasicMaterial
+  // gives us actual thickness in WebGL (LineBasicMaterial's linewidth is
+  // ignored on most platforms), and AdditiveBlending makes the flown
+  // path glow against the sky instead of looking flat.
+  const filledMat = new THREE.MeshBasicMaterial({
+    color: 0xffe080, transparent: true, opacity: 0.95,
+    depthWrite: false, blending: THREE.AdditiveBlending,
   });
-  const filledLine = new THREE.Line(new THREE.BufferGeometry(), filledMat);
-  root.add(filledLine);
+  // BufferGeometry seeded with a 2-point segment so setFromPoints works
+  // from frame 1; the actual update() call swaps in real curve points.
+  const filledMesh = new THREE.Mesh(new THREE.BufferGeometry(), filledMat);
+  filledMesh.frustumCulled = false; // rebuilt every frame — bbox changes
+  root.add(filledMesh);
 
   // Max-Q marker (a small ring placed at t=0.10 on the curve)
   const maxqMarker = new THREE.Mesh(
@@ -456,6 +485,32 @@ export function createLaunch(parent) {
   fireball.visible = false;
   root.add(fireball);
   let fireballLife = 0;
+
+  // Continuous exhaust trail — small warm-colored Points spawned behind
+  // the rocket while a flame is firing. Composes on top of the filled
+  // tube (Task #214) so the flown path has both a thick bright trail
+  // AND a fading cloud of glowing puffs that drifts outward from the
+  // rocket's tail. Visible during ascent+burn phases only — the spawn
+  // is gated on rocket.flame1/2 being visible.
+  const EXHAUST_COUNT = 180;
+  const exhaustPos = new Float32Array(EXHAUST_COUNT * 3);
+  const exhaustVel = new Float32Array(EXHAUST_COUNT * 3);
+  const exhaustLife = new Float32Array(EXHAUST_COUNT);
+  const exhaustGeo = new THREE.BufferGeometry();
+  exhaustGeo.setAttribute('position', new THREE.BufferAttribute(exhaustPos, 3));
+  const exhaustMat = new THREE.PointsMaterial({
+    size: 0.12,
+    color: 0xffb060,
+    transparent: true,
+    opacity: 0.85,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    sizeAttenuation: true,
+  });
+  const exhaust = new THREE.Points(exhaustGeo, exhaustMat);
+  exhaust.visible = false;
+  root.add(exhaust);
+  let exhaustNext = 0;
 
   // Smoke puffs — slower, larger, dark gray. Adds the "post-bang"
   // cloud that lingers. Separate Points so we can fade them slower.
@@ -756,7 +811,7 @@ export function createLaunch(parent) {
       failT = -1;
       failTriggered = false;
       rocket.group.visible = true;
-      filledLine.visible = true;
+      filledMesh.visible = true;
       t = 0;
       prevPhase = 'liftoff';
       // Snap rocket back to pad
@@ -770,10 +825,16 @@ export function createLaunch(parent) {
         smokeLife[i] = 0;
         smokePos[i*3+1] = -1000;
       }
+      for (let i = 0; i < EXHAUST_COUNT; i++) {
+        exhaustLife[i] = 0;
+        exhaustPos[i*3+1] = -1000;
+      }
       particleGeo.attributes.position.needsUpdate = true;
       smokeGeo.attributes.position.needsUpdate = true;
+      exhaustGeo.attributes.position.needsUpdate = true;
       particles.visible = false;
       smoke.visible = false;
+      exhaust.visible = false;
       fireball.visible = false;
       fireballLife = 0;
       return;
@@ -796,12 +857,17 @@ export function createLaunch(parent) {
         smokeLife[i] = 0;
         smokePos[i*3+1] = -1000;
       }
+      for (let i = 0; i < EXHAUST_COUNT; i++) {
+        exhaustLife[i] = 0;
+        exhaustPos[i*3+1] = -1000;
+      }
       particles.visible = false;
       smoke.visible = false;
+      exhaust.visible = false;
       fireball.visible = false;
       fireballLife = 0;
       rocket.group.visible = true;
-      filledLine.visible = true;
+      filledMesh.visible = true;
     }
     failTriggered = false;
     t = 0;
@@ -859,7 +925,7 @@ export function createLaunch(parent) {
     maxqMarker.material.opacity = 0;
     // Restore rocket visibility (a prior failure may have hidden it)
     rocket.group.visible = true;
-    filledLine.visible = true;
+    filledMesh.visible = true;
     // Snap rocket back to pad (which may have moved if user changed pad/orbit)
     parkOnPad();
     placePadFurniture();
@@ -884,8 +950,14 @@ export function createLaunch(parent) {
       smokeLife[i] = 0;
       smokePos[i*3+1] = -1000;
     }
+    for (let i = 0; i < EXHAUST_COUNT; i++) {
+      exhaustLife[i] = 0;
+      exhaustPos[i*3+1] = -1000;
+    }
+    exhaust.visible = false;
     particleGeo.attributes.position.needsUpdate = true;
     smokeGeo.attributes.position.needsUpdate = true;
+    exhaustGeo.attributes.position.needsUpdate = true;
     // Hide weather + lightning — restart shouldn't keep stale rain drops
     // from the previous (possibly already-failed) launch.
     weatherPoints.visible = false;
@@ -957,10 +1029,29 @@ export function createLaunch(parent) {
     const quat = new THREE.Quaternion().setFromUnitVectors(up, tangent.clone().normalize());
     rocket.group.quaternion.copy(quat);
 
-    // Animate flame scale (jitter)
+    // Animate flame scale (jitter) — both inner core and outer halo get
+    // independent cycles so the plume "breathes" instead of pulsing in
+    // lockstep. Halo uses a slower + wider swing for a flicker feel.
     const jitter = 0.85 + 0.3 * Math.sin(t * 80);
     rocket.flame1.scale.y = jitter;
     rocket.flame2.scale.y = 0.7 + 0.3 * Math.sin(t * 60 + 1.5);
+    if (rocket.flame1Halo) rocket.flame1Halo.scale.y = 0.7 + 0.45 * Math.sin(t * 35 + 2.1);
+    if (rocket.flame2Halo) rocket.flame2Halo.scale.y = 0.6 + 0.45 * Math.sin(t * 28 + 0.7);
+
+    // Exhaust trail — spawn puffs behind whichever flame is currently
+    // firing. After stage1Sep, flame1.material.opacity is 0 (engine cut)
+    // so we naturally stop emitting from that source. flame2 keeps
+    // emitting through stage2Burn until orbitInsertion. Throttled per
+    // call so we don't spam the pool — particle pool of 180 with 2-emit
+    // per frame lasts ~90 frames (~1.5s) which is exactly the burn feel.
+    const flame1On = rocket.flame1.material.opacity > 0.05 && rocket.group.children.includes(rocket.stage1Group);
+    const flame2On = rocket.flame2.material.opacity > 0.05;
+    if (flame1On) {
+      spawnExhaustPuff(rocket.group.position, tangent);
+    }
+    if (flame2On) {
+      spawnExhaustPuff(rocket.group.position, tangent);
+    }
 
     // Update filled trail (from pad to current rocket position)
     const samples = Math.max(8, Math.floor(u * 60));
@@ -968,7 +1059,15 @@ export function createLaunch(parent) {
     for (let i = 0; i <= samples; i++) {
       pts.push(trajectory.curve.getPointAt((i / samples) * u));
     }
-    filledLine.geometry.setFromPoints(pts);
+    // Rebuild the filled trail as a thin TubeGeometry. Tube radius
+    // (0.018) is wider than the dimmed full trail (0.025 is the visual
+    // ground) — slightly thicker than the full trail so the flown
+    // segment pops against the planned path. Dispose the previous
+    // geometry each frame to avoid leaking GPU buffers.
+    const filledCurve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.0);
+    const filledGeo = new THREE.TubeGeometry(filledCurve, samples, 0.018, 5, false);
+    filledMesh.geometry.dispose();
+    filledMesh.geometry = filledGeo;
 
     // Phase-dependent actions
     const phase = phaseAt(t);
@@ -1119,6 +1218,50 @@ export function createLaunch(parent) {
       smokeGeo.attributes.position.needsUpdate = true;
     }
     if (!anySmoke) smoke.visible = false;
+    // Exhaust trail — small warm puffs that drift away from the rocket
+    // and fade over ~0.8s. Spawning is gated on a flame being visible
+    // (otherwise we'd leave a hanging cloud when the engine cuts off).
+    let anyExhaust = false;
+    for (let i = 0; i < EXHAUST_COUNT; i++) {
+      if (exhaustLife[i] <= 0) continue;
+      anyExhaust = true;
+      exhaustPos[i*3]   += exhaustVel[i*3]   * sdt;
+      exhaustPos[i*3+1] += exhaustVel[i*3+1] * sdt;
+      exhaustPos[i*3+2] += exhaustVel[i*3+2] * sdt;
+      exhaustVel[i*3]   *= 0.92;
+      exhaustVel[i*3+1] *= 0.95;
+      exhaustVel[i*3+2] *= 0.92;
+      exhaustLife[i] -= sdt * 1.2;
+      if (exhaustLife[i] <= 0) {
+        exhaustPos[i*3+1] = -1000;
+      }
+    }
+    if (anyExhaust || exhaust.visible) {
+      exhaustGeo.attributes.position.needsUpdate = true;
+    }
+    if (!anyExhaust) exhaust.visible = false;
+  }
+
+  // Emit a fresh exhaust puff at `at` (typically the rocket tail). Tiny
+  // spread so the puffs separate into a soft cone of trailing embers.
+  // Caller decides WHEN to spawn — gated on active burn phase so the
+  // trail cuts cleanly when the engine does.
+  function spawnExhaustPuff(at, tangent) {
+    exhaust.visible = true;
+    for (let k = 0; k < 2; k++) {
+      const i = exhaustNext;
+      exhaustNext = (exhaustNext + 1) % EXHAUST_COUNT;
+      exhaustPos[i*3]   = at.x + (Math.random() - 0.5) * 0.04;
+      exhaustPos[i*3+1] = at.y + (Math.random() - 0.5) * 0.04;
+      exhaustPos[i*3+2] = at.z + (Math.random() - 0.5) * 0.04;
+      // Drift opposite to flight direction (behind the rocket) with
+      // small lateral spread. Adds the "fading plume" feel.
+      exhaustVel[i*3]   = -tangent.x * (0.4 + Math.random() * 0.2) + (Math.random() - 0.5) * 0.15;
+      exhaustVel[i*3+1] = -tangent.y * (0.4 + Math.random() * 0.2) + (Math.random() - 0.5) * 0.15;
+      exhaustVel[i*3+2] = -tangent.z * (0.4 + Math.random() * 0.2) + (Math.random() - 0.5) * 0.15;
+      exhaustLife[i] = 0.6 + Math.random() * 0.4;
+    }
+    exhaustGeo.attributes.position.needsUpdate = true;
   }
 
   // Trigger the failure visual at the current rocket position. After
@@ -1138,21 +1281,21 @@ export function createLaunch(parent) {
       spawnFireball(pos, 1.4, 1.2);
       spawnExplosion(pos, 110, 1.6);
       spawnSmoke(pos, 35, 1.3);
-      filledLine.visible = false;
+      filledMesh.visible = false;
     } else if (failMode === 'maxq') {
       // Aerodynamic break-up — rocket shreds at high altitude.
       rocket.group.visible = false;
       spawnFireball(pos, 0.7, 0.8);
       spawnExplosion(pos, 70, 1.2);
       spawnSmoke(pos, 25, 1.0);
-      filledLine.visible = false;
+      filledMesh.visible = false;
     } else if (failMode === 'ascent') {
       // Stalls mid-flight — flame cuts out, rocket tumbles + falls.
       rocket.group.visible = false;
       spawnFireball(pos, 0.4, 0.6);
       spawnExplosion(pos, 40, 0.9);
       spawnSmoke(pos, 20, 0.9);
-      filledLine.visible = false;
+      filledMesh.visible = false;
       // Detach stage 1 as tumbling debris to reinforce the "broken"
       // feel.
       detachStage(rocket.stage1Group, tangent, 0.6);
@@ -1165,14 +1308,14 @@ export function createLaunch(parent) {
       spawnSmoke(pos, 18, 0.8);
       detachFairing(rocket.fairingGroup, tangent);
       rocket.group.remove(rocket.fairingGroup);
-      filledLine.visible = false;
+      filledMesh.visible = false;
     } else if (failMode === 'orbit') {
       // Reaches apogee but can't circularize — small puff, no orbit.
       rocket.group.visible = false;
       spawnFireball(pos, 0.25, 0.4);
       spawnExplosion(pos, 25, 0.7);
       spawnSmoke(pos, 12, 0.7);
-      filledLine.visible = false;
+      filledMesh.visible = false;
     }
   }
 
@@ -1251,8 +1394,8 @@ export function createLaunch(parent) {
     root.remove(trailMesh);
     trailMesh.geometry.dispose();
     trailMat.dispose();
-    root.remove(filledLine);
-    filledLine.geometry.dispose();
+    root.remove(filledMesh);
+    filledMesh.geometry.dispose();
     filledMat.dispose();
     root.remove(maxqMarker);
     maxqMarker.geometry.dispose();
@@ -1269,6 +1412,9 @@ export function createLaunch(parent) {
     root.remove(smoke);
     smokeGeo.dispose();
     smokeMat.dispose();
+    root.remove(exhaust);
+    exhaustGeo.dispose();
+    exhaustMat.dispose();
     root.remove(fireball);
     fireball.geometry.dispose();
     fireballMat.dispose();

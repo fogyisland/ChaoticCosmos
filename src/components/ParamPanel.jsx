@@ -5,7 +5,7 @@ import GUI from 'lil-gui';
 // 各断点的 lil-gui 宽度。iPad / 桌面给 280px,小屏减到 240px,
 // 移动端吃掉左右各留 16px,几乎横满。instance 重建太重 ——
 // 切换 schema 时已有保留机制,只重建 schema 不重建 GUI。
-const WIDTHS = { desktop: 280, tablet: 240, mobile: 280 };
+const WIDTHS = { desktop: 280, tablet: 240, mobile: 240 };
 const MOBILE_MQ = typeof window !== 'undefined'
   ? window.matchMedia('(max-width: 767px)')
   : null;
@@ -93,9 +93,12 @@ export default function ParamPanel({ schema, values, onChange, position = 'top-1
     };
   }, [schema, values, onChange, viewportWidth, isMobile]);
 
-  // 移动端给 ParamPanel 改用 top-20 left-3 right-3(让 lil-gui 横跨但
-  // 不挤到 header 顶部),桌面仍是右上方默认位置。
-  const mobilePos = 'top-20 left-3 right-3';
+  // 移动端把 ParamPanel 钉在底部 —— 顶部已经有 6 tab 的 Interstellar 行星栏
+  // (tabSwitcher top: 58px) + header (~52px),再放参数面板会直接盖住第 2 行
+  // tab(曼恩 / 爱德蒙 / 系统看不见也点不到)。底部 bottom-3 left-3 right-3
+  // 是标准移动端 bottom-sheet 布局,默认折叠成一标题条,点开才展开所有 slider,
+  // 既不挡视线也不挡交互。
+  const mobilePos = 'bottom-3 left-3 right-3';
   const desktopPos = position;
   const finalPosition = isMobile ? mobilePos : desktopPos;
 

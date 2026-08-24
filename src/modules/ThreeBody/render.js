@@ -60,7 +60,7 @@ export function createThreeBodyRenderer(hostEl) {
   dirLight.position.set(200, 400, 300);
   scene.add(dirLight);
 
-  const { controls, setZoom, pan, rotateY, resetView } = attachOrbitControls(camera, host.renderer, CAMERA_TARGET);
+  const { controls, setZoom } = attachOrbitControls(camera, host.renderer, CAMERA_TARGET);
 
   // Body 0 = StarA (red), Body 1 = StarB (yellow), Body 2 = StarC (blue),
   // Body 3 = Planet (green). Order matches snapshotBodies() in index.js.
@@ -202,7 +202,7 @@ export function createThreeBodyRenderer(hostEl) {
   }
 
   // Teaching annotation — body legend at the TOP, horizontal strip. The
-  // bottom-left corner is reserved for civHud + ViewerPad, so this had
+  // bottom-left corner is reserved for civHud, so this had
   // to move up. Single-row layout keeps it compact and out of the way.
   // Civilization status (death counter, survival time) lives in index.js
   // so the death logic can update it without crossing the renderer
@@ -343,5 +343,5 @@ export function createThreeBodyRenderer(hostEl) {
     if (hostEl.contains(annotation)) hostEl.removeChild(annotation);
   }
 
-  return { render, pushTrails, setBodies, reset, setSpeed, setZoom, setStarSize, setShowBodyNames, pan, rotateY, resetView, dispose };
+  return { render, pushTrails, setBodies, reset, setSpeed, setZoom, setStarSize, setShowBodyNames, dispose };
 }

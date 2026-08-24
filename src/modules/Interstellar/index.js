@@ -87,7 +87,10 @@ export async function createInterstellar(el, opts = {}) {
   // zoom, quality, bloom*) are routed by update() below.
   const BASE_SCHEMA = {
     speed: { min: 0, max: 4, step: 0.05, label: '时间速率' },
-    zoom: { min: 0.3, max: 3, step: 0.1, label: '视图缩放' },
+    // default=1.0 而不是 min:切到任何 tab 后 slider 都停在 1.0 = 当前视角,
+    // 配合 setZoom 用当前相机距离作为基准,1.0 表示"不动",<1 拉近,>1 推远。
+    // 之前默认 = min(0.3),看起来像"已经最大放大",用户搞不清往哪边拖。
+    zoom: { min: 0.3, max: 3, step: 0.1, label: '视图缩放', default: 1.0 },
     quality: { options: ['low', 'medium', 'high'], label: '画质' },
     bloomStrength: { min: 0, max: 3, step: 0.05, label: '辉光强度' },
     bloomThreshold: { min: 0, max: 1, step: 0.01, label: '辉光阈值' },
@@ -202,11 +205,21 @@ export async function createInterstellar(el, opts = {}) {
     },
     setZoom(v) {
       // Gargantua 自己管相机(autoOrbit 开启时禁用 OrbitControls),
-      // 缩放要走工厂的 setParam 让它改 orbitRadius。其他 tab 走 OrbitControls。
+      // 缩放要走工厂的 setParam 让它改 orbitRadius。其他 tab 走 OrbitControls,
+      // 但用当前相机到 target 的距离作为基准 —— 这样 slider 1.0 = 当前
+      // 视角,0.5 = 拉近一半,2.0 = 推远一倍,跟每个 tab 的"理想构图"一致。
+      // 之前用 attach-time 抓的 baseDistance (= Interstellar 默认 20.25),
+      // 导致 1.0 不在任何 tab 的理想距离上,且 Miller/Mann 切 tab 后 slider
+      // 起始值 = min(0.3) 看起来像"已经最大放大",用户没法直觉地操作。
       if (activeTabId === 'gargantua' && activeFactory?.setParam) {
         activeFactory.setParam('zoom', v);
       } else {
-        orbitZoom(v);
+        const dir = camera.position.clone().sub(controls.target);
+        if (dir.lengthSq() < 1e-6) dir.set(0, 0, 1);
+        dir.normalize();
+        const currentDist = camera.position.distanceTo(controls.target);
+        camera.position.copy(controls.target).add(dir.multiplyScalar(currentDist * v));
+        controls.update();
       }
     },
     setActiveTab(id) { tabSwitcher.setActive(id); },

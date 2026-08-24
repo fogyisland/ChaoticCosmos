@@ -36,11 +36,6 @@ export function createRocketLaunch(el) {
     reset() {
       r.resetAll();
     },
-    // ModuleView's reset button calls resetView; alias so the same
-    // button restarts the launch too.
-    resetView() {
-      r.resetAll();
-    },
     launch() { r.launch(); },
     pause() { r.pause(); },
     resume() { r.resume(); },

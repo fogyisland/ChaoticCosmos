@@ -196,7 +196,7 @@ export function createSolarSystemRenderer(el) {
   const stars = createStarfield(STARFIELD.count, STARFIELD.innerR, STARFIELD.outerR);
   scene.add(stars);
 
-  const { controls, setZoom, pan, rotateY, resetView } = attachOrbitControls(camera, host.renderer, [0, 0, 0]);
+  const { controls, setZoom } = attachOrbitControls(camera, host.renderer, [0, 0, 0]);
 
   // global clipping plane (driven by the cutDepth slider for cross-section
   // visualisation). The previous default of 0.5 sat at z=0.5 — meaning
@@ -288,9 +288,15 @@ export function createSolarSystemRenderer(el) {
   // each planet. Toggleable via the parameter panel. depthTest: false so
   // the labels stay readable when a planet is behind the sun or another
   // planet; depthWrite defaults to false so they don't z-fight.
+  //
+  // Scale 1.5×0.4: the previous 0.6×0.15 was so small at the default
+  // global view (camera y=24) that the labels were effectively invisible
+  // — a 0.15-tall label is ~0.75% of screen height. With the new scale
+  // they're ~2.5% of screen height (roughly 18–20 px on a 768 px canvas),
+  // legible without dominating.
   const planetNames = PLANETS.map((p) => {
     const sprite = createNameSprite(p.name, colorToHex(p.color));
-    sprite.scale.set(0.6, 0.15, 1);
+    sprite.scale.set(1.5, 0.4, 1);
     sprite.visible = true;  // default ON
     scene.add(sprite);
     return sprite;
@@ -361,9 +367,12 @@ export function createSolarSystemRenderer(el) {
       // Float the name label just above the planet. Offset scales with the
       // planet's radius so labels sit at a consistent gap above big and
       // small planets alike.
-      if (showPlanetNames) {
-        planetNames[i].position.set(p[0], p[1] + w.radius + 0.16, p[2]);
-      }
+      //
+      // Always update the position regardless of visibility — otherwise
+      // toggling showPlanetNames off→on would leave the sprite at the
+      // last-known coords, and toggling on from a stale state (e.g. just
+      // after switching planets in flyTo) would pop labels back to (0,0,0).
+      planetNames[i].position.set(p[0], p[1] + w.radius + 0.16, p[2]);
       // Moons orbit in the wrapper's local frame, so the axial tilt
       // automatically moves them into the planet's equatorial plane.
       // Position is set per-frame from each moon's hand-tuned period.
@@ -435,9 +444,7 @@ export function createSolarSystemRenderer(el) {
     setCutDepth,
     setZoom,
     setOrbitMode,
-    pan,
-    rotateY,
-    resetView,
+    setShowPlanetNames,
     flyTo: (name) => viewMgr.flyTo(name),
     setAutoRotate: (v) => { autoRotate = v; controls.autoRotate = v; },
     dispose,
