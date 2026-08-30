@@ -12,6 +12,8 @@ const MODULE_CARDS = [
   { id: 'rocket',       label: '火箭评估', emoji: '🚀', desc: '从中国四大发射场评估任务' },
   { id: 'queqiao',      label: '鹊桥中继', emoji: '🌙', desc: '嫦娥四号与月球轨道' },
   { id: 'interstellar', label: '星际穿越', emoji: '🕳️', desc: '黑洞与虫洞的视觉化' },
+  { id: 'mcarlo',       label: '蒙特卡洛 π', emoji: '🎯', desc: '随机投点估算圆周率' },
+  { id: 'polygonpi',    label: '割圆求 π', emoji: '📐', desc: '刘徽割圆术,多边形逼近圆周率' },
 ];
 
 // 软圆 sprite 贴图 —— 32×32 radial gradient,中心 1.0 → 边缘 0.0。

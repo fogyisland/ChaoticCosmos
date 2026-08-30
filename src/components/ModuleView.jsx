@@ -137,6 +137,49 @@ const loaders = {
       factory: m.createInterstellar,
     };
   },
+  async mcarlo() {
+    const m = await import('../modules/MonteCarloPI/index.js');
+    return {
+      schema: {
+        // 投掷速率(每秒多少点)。设到 0 相当于暂停而不用按钮。
+        throwRate: { min: 0, max: 2000, step: 10, label: '投掷速率 (点/秒)' },
+        // 区分圆内外颜色:开 = 内黄外蓝,关 = 全部统一金黄。
+        // 关掉之后视觉上更像"散点云",开则更直观看到 π/4 的占比。
+        showDistinguish: { label: '区分圆内外颜色' },
+        // 每个采样点像素大小。1 = 单像素,4-5 在密集时容易糊但视觉醒目。
+        pointSize: { min: 1, max: 6, step: 1, label: '点大小 (像素)' },
+      },
+      initial: { throwRate: 200, showDistinguish: true, pointSize: 2 },
+      factory: m.createMonteCarloPI,
+      // MonteCarloPI 在右侧 HUD 占了空间,lil-gui 放左侧避免重叠。
+      guiPosition: 'top-16 left-3',
+    };
+  },
+  async polygonpi() {
+    const m = await import('../modules/PolygonPI/index.js');
+    return {
+      schema: {
+        // 翻倍节奏:每次把 n 翻一倍(6→12→24→...→6144)的间隔。
+        // 100ms 跑完只要 ~1s,3000ms 慢到能看清每一阶的形状变化。
+        doublingInterval: { min: 100, max: 3000, step: 50, label: '翻倍间隔 (ms)' },
+        // 内接多边形(金)与外切多边形(青)独立开关。
+        // 都开 = 刘徽原法内外夹逼;关掉其中一个看单边的收敛速度。
+        showInner: { label: '显示内接多边形' },
+        showOuter: { label: '显示外切多边形' },
+        // 顶点留作未来扩展 — 当前实现里多边形顶点数 n 是自动翻倍的,
+        // 所以这一项实际不直接驱动渲染(画的是边不是点),但保留在 schema
+        // 里给后续想画"顶点高亮"的视觉留接口。
+        vertexSize: { min: 1, max: 6, step: 1, label: '顶点大小 (像素)' },
+        // 到顶(n=6144)后是否自动回到 n=6 重新跑。
+        // 默认关:看一次完整爬升,然后停在最大边数 — 大多数观众只需看一次。
+        autoLoop: { label: '到顶后循环' },
+      },
+      initial: { doublingInterval: 800, showInner: true, showOuter: true, vertexSize: 2, autoLoop: false },
+      factory: m.createPolygonPI,
+      // 同 MonteCarloPI,把 lil-gui 放左侧避开右侧 HUD。
+      guiPosition: 'top-16 left-3',
+    };
+  },
 };
 
 export default function ModuleView({ moduleId }) {
@@ -246,7 +289,9 @@ export default function ModuleView({ moduleId }) {
         viewable: m.viewable,
         guiPosition: m.guiPosition,
       });
-      setStarted(!!ctrl.isStarted?.());
+      // 通用启动标志:三体用 isStarted,MonteCarlo 用 isRunning;
+      // 其他模块这两个方法都不存在,自然取 false。
+      setStarted(!!(ctrl.isStarted?.() ?? ctrl.isRunning?.()));
       // threebody: poll the started flag so the button label can reflect
       // the post-reset idle state.
       if (moduleId === 'threebody') {
@@ -370,6 +415,63 @@ export default function ModuleView({ moduleId }) {
           } font-medium pointer-events-auto active:scale-95`}
         >
           {started ? '重置' : '开始'}
+        </button>
+      )}
+      {moduleId === 'mcarlo' && (
+        // 重置按钮放在开始按钮左侧 ~88px (px-4 py-2 ≈ 80px 宽 + 8px 间隙)。
+        // 只清零 total/inside/points,不打断 running —— 用户如果在投掷中
+        // 点重置,数据从 0 重新累加,符合"重置计数器"的直觉。
+        <button
+          onClick={() => ctrlRef.current?.reset?.()}
+          aria-label="重置投掷数据"
+          className={`absolute ${isMobile ? 'bottom-3 right-[88px]' : 'bottom-20 right-[112px]'} z-20 glass-panel ${
+            isMobile ? 'px-3 py-1.5 text-xs' : 'px-4 py-2 text-sm'
+          } font-medium pointer-events-auto active:scale-95`}
+        >
+          重置
+        </button>
+      )}
+      {moduleId === 'mcarlo' && (
+        // 同 threebody:右下角玻璃面板。MonteCarloPI 没有移动端的额外
+        // 安全区,沿用 bottom-20 right-4 即可。
+        <button
+          onClick={() => {
+            const s = ctrlRef.current?.toggleStart?.();
+            if (typeof s === 'boolean') setStarted(s);
+          }}
+          className={`absolute ${isMobile ? 'bottom-3 right-3' : 'bottom-20 right-4'} z-20 glass-panel ${
+            isMobile ? 'px-3 py-1.5 text-xs' : 'px-4 py-2 text-sm'
+          } font-medium pointer-events-auto active:scale-95`}
+        >
+          {started ? '停止投掷' : '开始投掷'}
+        </button>
+      )}
+      {moduleId === 'polygonpi' && (
+        // 同 mcarlo 的重置按钮:回到 n=6 但不打断 running。
+        // 重置后用户能看到新一轮从六边形开始的爬升。
+        <button
+          onClick={() => ctrlRef.current?.reset?.()}
+          aria-label="重置多边形"
+          className={`absolute ${isMobile ? 'bottom-3 right-[88px]' : 'bottom-20 right-[112px]'} z-20 glass-panel ${
+            isMobile ? 'px-3 py-1.5 text-xs' : 'px-4 py-2 text-sm'
+          } font-medium pointer-events-auto active:scale-95`}
+        >
+          重置
+        </button>
+      )}
+      {moduleId === 'polygonpi' && (
+        // 开始/停止按钮:开启后 n 从 6 开始按翻倍间隔自动翻倍,直到 MAX_N。
+        // 如果开启了"到顶后循环"则自动回到 6 重新爬。
+        <button
+          onClick={() => {
+            const s = ctrlRef.current?.toggleStart?.();
+            if (typeof s === 'boolean') setStarted(s);
+          }}
+          className={`absolute ${isMobile ? 'bottom-3 right-3' : 'bottom-20 right-4'} z-20 glass-panel ${
+            isMobile ? 'px-3 py-1.5 text-xs' : 'px-4 py-2 text-sm'
+          } font-medium pointer-events-auto active:scale-95`}
+        >
+          {started ? '停止逼近' : '开始逼近'}
         </button>
       )}
       {meta?.viewable && (

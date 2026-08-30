@@ -12,6 +12,8 @@ const MODULES = [
   { id: 'rocket', label: '火箭评估', emoji: '🚀' },
   { id: 'queqiao', label: '鹊桥中继', emoji: '🌙' },
   { id: 'interstellar', label: '星际穿越', emoji: '🕳️' },
+  { id: 'mcarlo', label: '蒙特卡洛 π', emoji: '🎯' },
+  { id: 'polygonpi', label: '割圆求 π', emoji: '📐' },
 ];
 
 export default function App() {
