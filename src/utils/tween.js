@@ -9,10 +9,17 @@ export function easeInOutCubic(t) {
  * @param {number} duration seconds
  * @param {(p:{{x:number,y:number,z:number}}, k:number)=>void} onUpdate k in [0,1]
  * @param {()=>void} [onDone]
+ * @returns {()=>void} cancel handle — calling it stops the RAF chain and
+ *   suppresses the completion callback. Needed when a module unmounts
+ *   mid-tween: without it the callback can resurrect a disposed factory.
  */
 export function tween(from, to, duration, onUpdate, onDone) {
   const start = performance.now();
+  let raf = null;
+  let cancelled = false;
+
   function step(now) {
+    if (cancelled) return;
     const k = Math.min(1, (now - start) / (duration * 1000));
     const e = easeInOutCubic(k);
     onUpdate(
@@ -23,8 +30,19 @@ export function tween(from, to, duration, onUpdate, onDone) {
       },
       e,
     );
-    if (k < 1) requestAnimationFrame(step);
-    else onDone?.();
+    if (k < 1) {
+      raf = requestAnimationFrame(step);
+    } else {
+      raf = null;
+      onDone?.();
+    }
   }
-  requestAnimationFrame(step);
+  raf = requestAnimationFrame(step);
+
+  return function cancel() {
+    if (cancelled) return;
+    cancelled = true;
+    if (raf !== null) cancelAnimationFrame(raf);
+    raf = null;
+  };
 }

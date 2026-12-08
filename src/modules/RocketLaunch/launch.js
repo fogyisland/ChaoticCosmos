@@ -11,6 +11,12 @@ import * as THREE from 'three';
 // stretches to 60s for slow-mo, speed=8 shortens to 3.75s for skimming.
 const LAUNCH_DURATION_SEC = 30;
 
+// Failure-mode explosion scale. The original fireballs (radius 0.25–1.4)
+// read as small puffs next to the full-scale Earth scene; one shared knob
+// enlarges the fireball and its debris/smoke without touching the success
+// path's engine plume (different meshes, different lifecycle).
+const FAILURE_FLAME_SCALE = 1.6;
+
 // Stage-event timestamps (normalized t ∈ [0,1] along the launch arc).
 const PHASE = {
   LIFTOFF:    { until: 0.05, name: '起飞' },
@@ -387,30 +393,30 @@ export function createLaunch(parent) {
   // padBase / padTower are created below; placePadFurniture() is
   // called for them once they exist (see line ~834).
 
-  // Trajectory tube (full curve, dimmed). Active fill is drawn on top
-  // as a brighter tube. Tube radius bumped from 0.015 → 0.025 so the
-  // planned path reads clearly from the default camera distance; opacity
-  // 0.18 → 0.32 so the dimmed preview doesn't disappear against the dark
-  // sky.
+  const TRAIL_SEGMENTS = 80;
+  const TRAIL_RADIAL = 6;
+  const TRAIL_INDEX_PER_SEG = TRAIL_RADIAL * 6;
+
   const trailMat = new THREE.MeshBasicMaterial({
-    color: 0xa8c8e8, transparent: true, opacity: 0.32, depthWrite: false,
+    color: 0xa8c8e8, transparent: true, opacity: 0.30, depthWrite: false,
   });
-  const trailMesh = new THREE.Mesh(new THREE.TubeGeometry(trajectory.curve, 80, 0.025, 6, false), trailMat);
+  const trailMesh = new THREE.Mesh(
+    new THREE.TubeGeometry(trajectory.curve, TRAIL_SEGMENTS, 0.020, TRAIL_RADIAL, false),
+    trailMat,
+  );
   root.add(trailMesh);
 
-  // Active "filled" portion of the trail — a thin tube mesh rebuilt per
-  // frame (length changes as the rocket flies). Mesh + MeshBasicMaterial
-  // gives us actual thickness in WebGL (LineBasicMaterial's linewidth is
-  // ignored on most platforms), and AdditiveBlending makes the flown
-  // path glow against the sky instead of looking flat.
+  // Active "filled" portion of the trail — pre-built once per trajectory and
+  // revealed via setDrawRange() instead of rebuilding TubeGeometry every frame.
   const filledMat = new THREE.MeshBasicMaterial({
     color: 0xffe080, transparent: true, opacity: 0.95,
     depthWrite: false, blending: THREE.AdditiveBlending,
   });
-  // BufferGeometry seeded with a 2-point segment so setFromPoints works
-  // from frame 1; the actual update() call swaps in real curve points.
-  const filledMesh = new THREE.Mesh(new THREE.BufferGeometry(), filledMat);
-  filledMesh.frustumCulled = false; // rebuilt every frame — bbox changes
+  const filledMesh = new THREE.Mesh(
+    new THREE.TubeGeometry(trajectory.curve, TRAIL_SEGMENTS, 0.028, TRAIL_RADIAL, false),
+    filledMat,
+  );
+  filledMesh.geometry.setDrawRange(0, 0);
   root.add(filledMesh);
 
   // Max-Q marker (a small ring placed at t=0.10 on the curve)
@@ -457,7 +463,7 @@ export function createLaunch(parent) {
   particleGeo.setAttribute('position', new THREE.BufferAttribute(partPos, 3));
   particleGeo.setAttribute('color', new THREE.BufferAttribute(partCol, 3));
   const particleMat = new THREE.PointsMaterial({
-    size: 0.18,
+    size: 0.18 * FAILURE_FLAME_SCALE,
     vertexColors: true,
     transparent: true,
     opacity: 1.0,
@@ -521,7 +527,7 @@ export function createLaunch(parent) {
   const smokeGeo = new THREE.BufferGeometry();
   smokeGeo.setAttribute('position', new THREE.BufferAttribute(smokePos, 3));
   const smokeMat = new THREE.PointsMaterial({
-    size: 0.45,
+    size: 0.45 * FAILURE_FLAME_SCALE,
     color: 0x444444,
     transparent: true,
     opacity: 0.85,
@@ -892,8 +898,12 @@ export function createLaunch(parent) {
   function rebuildTrajectory() {
     root.remove(trailMesh);
     trailMesh.geometry.dispose();
+    filledMesh.geometry.dispose();
     trajectory = buildTrajectory(altitudeKm, padLatDeg, padLongDeg, targetOrbit, inclDeg);
-    trailMesh.geometry = new THREE.TubeGeometry(trajectory.curve, 80, 0.015, 6, false);
+    trailMesh.geometry = new THREE.TubeGeometry(trajectory.curve, TRAIL_SEGMENTS, 0.020, TRAIL_RADIAL, false);
+    filledMesh.geometry = new THREE.TubeGeometry(trajectory.curve, TRAIL_SEGMENTS, 0.028, TRAIL_RADIAL, false);
+    const segs = Math.min(TRAIL_SEGMENTS, Math.floor(easeInOut(Math.min(t, 1)) * TRAIL_SEGMENTS));
+    filledMesh.geometry.setDrawRange(0, segs * TRAIL_INDEX_PER_SEG);
     root.add(trailMesh);
     maxqMarker.position.copy(trajectory.curve.getPointAt(PHASE.MAX_Q.until));
     // Snap rocket back to pad only when it's still parked there (i.e.
@@ -926,6 +936,7 @@ export function createLaunch(parent) {
     // Restore rocket visibility (a prior failure may have hidden it)
     rocket.group.visible = true;
     filledMesh.visible = true;
+    filledMesh.geometry.setDrawRange(0, 0);
     // Snap rocket back to pad (which may have moved if user changed pad/orbit)
     parkOnPad();
     placePadFurniture();
@@ -969,6 +980,10 @@ export function createLaunch(parent) {
   function play() { playing = true; }
   function pause() { playing = false; }
   function isPlaying() { return playing; }
+
+  const _up = new THREE.Vector3(0, 1, 0);
+  const _tangentNorm = new THREE.Vector3();
+  const _quat = new THREE.Quaternion();
 
   function update(dt) {
     // Wall-clock seconds → normalized t. At speed=1 the launch takes
@@ -1024,10 +1039,9 @@ export function createLaunch(parent) {
     rocket.group.position.copy(pos);
 
     // Orient rocket: tangent to curve, plus local +Y up
-    // Build a quaternion from +Y (rocket up) to the tangent direction
-    const up = new THREE.Vector3(0, 1, 0);
-    const quat = new THREE.Quaternion().setFromUnitVectors(up, tangent.clone().normalize());
-    rocket.group.quaternion.copy(quat);
+    _tangentNorm.copy(tangent).normalize();
+    _quat.setFromUnitVectors(_up, _tangentNorm);
+    rocket.group.quaternion.copy(_quat);
 
     // Animate flame scale (jitter) — both inner core and outer halo get
     // independent cycles so the plume "breathes" instead of pulsing in
@@ -1053,21 +1067,9 @@ export function createLaunch(parent) {
       spawnExhaustPuff(rocket.group.position, tangent);
     }
 
-    // Update filled trail (from pad to current rocket position)
-    const samples = Math.max(8, Math.floor(u * 60));
-    const pts = [];
-    for (let i = 0; i <= samples; i++) {
-      pts.push(trajectory.curve.getPointAt((i / samples) * u));
-    }
-    // Rebuild the filled trail as a thin TubeGeometry. Tube radius
-    // (0.018) is wider than the dimmed full trail (0.025 is the visual
-    // ground) — slightly thicker than the full trail so the flown
-    // segment pops against the planned path. Dispose the previous
-    // geometry each frame to avoid leaking GPU buffers.
-    const filledCurve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.0);
-    const filledGeo = new THREE.TubeGeometry(filledCurve, samples, 0.018, 5, false);
-    filledMesh.geometry.dispose();
-    filledMesh.geometry = filledGeo;
+    // Update filled trail via drawRange (zero per-frame geometry allocation)
+    const segs = Math.min(TRAIL_SEGMENTS, Math.floor(u * TRAIL_SEGMENTS));
+    filledMesh.geometry.setDrawRange(0, segs * TRAIL_INDEX_PER_SEG);
 
     // Phase-dependent actions
     const phase = phaseAt(t);
@@ -1323,13 +1325,14 @@ export function createLaunch(parent) {
   // up rapidly then fades — gives the visual a clear "bang" moment
   // before the particles take over.
   function spawnFireball(at, radius = 0.6, duration = 0.8) {
+    const scaledRadius = radius * FAILURE_FLAME_SCALE;
     fireball.position.copy(at);
     fireball.scale.set(0.2, 0.2, 0.2);
     fireball.material.opacity = 1.0;
     fireball.material.color.setHex(0xfff0a0);
     fireball.visible = true;
     fireballLife = duration;
-    fireball.userData.maxRadius = radius;
+    fireball.userData.maxRadius = scaledRadius;
     fireball.userData.duration = duration;
   }
 

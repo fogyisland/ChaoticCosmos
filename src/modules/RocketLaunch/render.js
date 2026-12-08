@@ -137,12 +137,9 @@ export function createRocketRenderer(el) {
   const MOON_R = 0.42;
   const MOON_ORBIT_R = 3.0;       // 2x Earth radius — visible drift
   const MOON_PERIOD = 22;         // seconds for one full orbit
-  const moonTex = createMoonTexture(512, 256);
+  const moonTex = createMoonTexture(256, 128);
   const moon = new THREE.Mesh(
-    // Higher segment count (96/64 vs 48/32) so the moon's silhouette
-    // and terminator shading read smoothly at default zoom — low-poly
-    // moons look "lumpy" when the user zooms in.
-    new THREE.SphereGeometry(MOON_R, 96, 64),
+    new THREE.SphereGeometry(MOON_R, 48, 32),
     new THREE.MeshStandardMaterial({
       map: moonTex,
       roughness: 0.95,
@@ -222,63 +219,50 @@ export function createRocketRenderer(el) {
   );
   earthGroup.add(axis);
 
-  // Stars — sprite-based soft glow rather than the old Points pixel dots.
-  // Each star is a Sprite with a shared radial-gradient CanvasTexture
-  // (additive blending so the bright core "pops" against the dark sky).
-  // Sizes and colors vary across 3 layers (dim / medium / bright) so the
-  // field reads with natural depth instead of uniform pinpricks.
+  // Stars — 3 batched THREE.Points layers sharing starTex (3 draw calls
+  // instead of 260 individual Sprite draw calls).
   const starTex = createStarSpriteTexture();
-  const stars = [];
-  const STAR_COUNT = 260;
   const STAR_RADIUS = 80;
-  for (let i = 0; i < STAR_COUNT; i++) {
-    const r = STAR_RADIUS * (0.6 + Math.random() * 0.4);
-    // Uniform sphere distribution (avoid clumping at poles).
-    const u = Math.random();
-    const v = Math.random();
-    const theta = 2 * Math.PI * u;
-    const phi = Math.acos(2 * v - 1);
-    const px = r * Math.sin(phi) * Math.cos(theta);
-    const py = r * Math.sin(phi) * Math.sin(theta);
-    const pz = r * Math.cos(phi);
-    // Layer roll: 60% dim, 28% medium, 12% bright — heavy on the small
-    // majority (matches real night sky) with a few visible "key" stars
-    // to anchor the eye.
-    const roll = Math.random();
-    let scale, opacity, color;
-    if (roll < 0.60) {
-      const s = 0.05 + Math.random() * 0.05;
-      scale = s;
-      opacity = 0.40 + Math.random() * 0.25;
-      color = 0xccddee;
-    } else if (roll < 0.88) {
-      const s = 0.10 + Math.random() * 0.10;
-      scale = s;
-      opacity = 0.70 + Math.random() * 0.20;
-      // Mild color tint: white / warm yellow / cool blue.
-      const tint = Math.random();
-      color = tint < 0.7 ? 0xffffff : (tint < 0.9 ? 0xffe6c0 : 0xbcd6ff);
-    } else {
-      const s = 0.20 + Math.random() * 0.15;
-      scale = s;
-      opacity = 1.0;
-      const tint = Math.random();
-      color = tint < 0.5 ? 0xffffff : (tint < 0.8 ? 0xfff0d0 : 0xc8e0ff);
+  const starLayerSpecs = [
+    { count: 156, size: 0.22, opacity: 0.52, palette: [0xccddee] },
+    { count: 72,  size: 0.36, opacity: 0.80, palette: [0xffffff, 0xffe6c0, 0xbcd6ff] },
+    { count: 32,  size: 0.56, opacity: 1.00, palette: [0xffffff, 0xfff0d0, 0xc8e0ff] },
+  ];
+  const starLayers = starLayerSpecs.map((spec) => {
+    const positions = new Float32Array(spec.count * 3);
+    const colors = new Float32Array(spec.count * 3);
+    const tmpColor = new THREE.Color();
+    for (let i = 0; i < spec.count; i++) {
+      const r = STAR_RADIUS * (0.6 + Math.random() * 0.4);
+      const u = Math.random();
+      const v = Math.random();
+      const theta = 2 * Math.PI * u;
+      const phi = Math.acos(2 * v - 1);
+      positions[i * 3 + 0] = r * Math.sin(phi) * Math.cos(theta);
+      positions[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+      positions[i * 3 + 2] = r * Math.cos(phi);
+      tmpColor.setHex(spec.palette[Math.floor(Math.random() * spec.palette.length)]);
+      colors[i * 3 + 0] = tmpColor.r;
+      colors[i * 3 + 1] = tmpColor.g;
+      colors[i * 3 + 2] = tmpColor.b;
     }
-    const mat = new THREE.SpriteMaterial({
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    const mat = new THREE.PointsMaterial({
+      size: spec.size,
+      sizeAttenuation: true,
       map: starTex,
-      color,
+      vertexColors: true,
       transparent: true,
-      opacity,
+      opacity: spec.opacity,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
-    const sprite = new THREE.Sprite(mat);
-    sprite.scale.set(scale, scale, 1);
-    sprite.position.set(px, py, pz);
-    scene.add(sprite);
-    stars.push(sprite);
-  }
+    const points = new THREE.Points(geo, mat);
+    scene.add(points);
+    return { points, geo, mat };
+  });
 
   // Sun — procedural plasma disc + multi-layer corona + chromosphere +
   // lens flare. Same factory as QueqiaoRelay so the sun reads as a real
@@ -399,9 +383,19 @@ export function createRocketRenderer(el) {
     if (sel && !sel.viable) {
       const mode = pickFailureMode(sel, config.weather);
       launch.setFailure(mode, (sel.failureReasons || []).join('; '));
+      if (launchState === 'playing') {
+        launch.reset();
+        launchState = 'idle';
+        phase = 'launch';
+        hud.setMode('launch');
+      }
+      hud.setBlocked(true, sel.failureReasons ?? ['当前配置不可发射']);
+      hud.setFailureVisual('发射前评估未通过：禁止发射');
     } else {
       // Viable now — clear any pending failure so a fresh launch works.
       launch.setFailure(null, '');
+      hud.setBlocked(false);
+      hud.setFailureVisual('');
     }
     // Update HUD eval summary
     hud.setEvalSummary({
@@ -435,11 +429,11 @@ export function createRocketRenderer(el) {
 
   function render(wallDt) {
     t += wallDt;
-    // Sync the bottom-right button panel with the live launchState.
-    // Must run on EVERY frame (including idle) so reset→idle actually
-    // flips the primary button back to "🚀 发射". The panel dedupes
-    // DOM writes, so the per-frame cost is just an equality check.
-    controlPanel.update(launchState);
+    const selectedEvalNow = lastEval?.allEvaluations?.find(
+      (r) => r.rocketId === config.rocketType,
+    );
+    const canLaunchNow = !!selectedEvalNow?.viable;
+    controlPanel.update(launchState, canLaunchNow);
     // Idle gate — when the simulation hasn't been launched yet (or has
     // been reset), we skip launch.update() / separation.update() entirely
     // and just render the static scene. The user explicitly drives the
@@ -673,12 +667,23 @@ export function createRocketRenderer(el) {
   // (Renamed from `launch` to `startLaunch` to avoid shadowing the
   // const launch subsystem handle declared earlier in this closure.)
   function startLaunch() {
+    const sel = lastEval?.allEvaluations?.find((r) => r.rocketId === config.rocketType);
+    if (!sel || !sel.viable) {
+      launch.reset();
+      launchState = 'idle';
+      phase = 'launch';
+      hud.setMode('launch');
+      hud.setProgress(0, '发射失败');
+      hud.setBlocked(true, sel?.failureReasons ?? ['当前配置不可发射']);
+      hud.setFailureVisual('发射失败：超过运力/安全阈值，禁止发射');
+      return;
+    }
     launch.reset();
     launch.play();
     launchState = 'playing';
     phase = 'launch';
-    // HUD progress will be re-written by render() on the next frame; no
-    // need to call hud.setProgress() here.
+    hud.setBlocked(false);
+    hud.setFailureVisual('');
   }
 
   // Freeze the launch mid-flight. The rocket stays exactly where it was,
@@ -725,24 +730,30 @@ export function createRocketRenderer(el) {
     // Track the last state we rendered, so we only touch the DOM when
     // launchState actually changes. Avoids layout thrash on every RAF.
     let lastState = null;
+    let lastCanLaunch = null;
 
-    function updateButtons(state) {
-      if (state === lastState) return;
+    function updateButtons(state, canLaunch = true) {
+      if (state === lastState && canLaunch === lastCanLaunch) return;
       lastState = state;
-      const { text, classes } = buttonSpec(state);
+      lastCanLaunch = canLaunch;
+      const { text, classes } = buttonSpec(state, canLaunch);
       primary.textContent = text;
       primary.className =
         `pointer-events-auto px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${classes}`;
-      // Wire the click handler fresh per state so the closure reflects
-      // the right method for the new state.
       primary.onclick = null;
-      if (state === 'idle')      primary.onclick = () => startLaunch();
+      if (!canLaunch && (state === 'idle' || state === 'orbiting')) {
+        primary.onclick = () => startLaunch();
+      } else if (state === 'idle')      primary.onclick = () => startLaunch();
       else if (state === 'playing')  primary.onclick = () => pause();
       else if (state === 'paused')   primary.onclick = () => resume();
       else if (state === 'orbiting') primary.onclick = () => startLaunch();
     }
 
-    function buttonSpec(state) {
+    function buttonSpec(state, canLaunch = true) {
+      if (!canLaunch && (state === 'idle' || state === 'orbiting')) {
+        return { text: '⛔ 不可发射',
+                 classes: 'bg-red-700/90 hover:bg-red-600 text-white' };
+      }
       switch (state) {
         case 'idle':
           return { text: '🚀 发射',
@@ -763,10 +774,10 @@ export function createRocketRenderer(el) {
     }
 
     // Initial paint so the first frame shows the right button.
-    updateButtons(launchState);
+    updateButtons(launchState, true);
 
     return {
-      update(state) { updateButtons(state); },
+      update(state, canLaunch = true) { updateButtons(state, canLaunch); },
       dispose() {
         if (root.parentNode) root.parentNode.removeChild(root);
       },
@@ -810,13 +821,10 @@ export function createRocketRenderer(el) {
     padMarker.material.dispose();
     pole.geometry.dispose();
     pole.material.dispose();
-    // Sprite stars: each Sprite owns its own SpriteMaterial (so we can vary
-    // opacity/color per star), but they share the starTex texture. Walk
-    // the array, drop each from the scene, free its material, then free
-    // the shared texture last.
-    for (const s of stars) {
-      scene.remove(s);
-      s.material.dispose();
+    for (const layer of starLayers) {
+      scene.remove(layer.points);
+      layer.geo.dispose();
+      layer.mat.dispose();
     }
     starTex.dispose();
     moon.geometry.dispose();
@@ -1005,8 +1013,9 @@ function createHud(hostEl) {
         const cls = selected.marginal ? 'rl-warn' : 'rl-ok';
         const mark = selected.marginal ? '⚠' : '✓';
         evalEl.innerHTML =
-          `<div><span class="${cls}">${mark} ${selected.rocketName}</span></div>` +
-          `<div>利用率 ${selected.metrics.loadFactorPercentage} · 成功率 ${selected.estimatedSuccessRate}</div>` +
+          `<div><span class="${cls}">${mark} ${selected.rocketName} · 可发射</span></div>` +
+          `<div>需求 ${selected.metrics.requiredMassKg}kg / 有效运力 ${selected.metrics.effectiveCapacityKg}kg</div>` +
+          `<div>负载 ${selected.metrics.loadFactorPercentage} · 预计成功率 ${selected.estimatedSuccessRate}</div>` +
           `<div class="rl-dim">剩余裕度 ${selected.metrics.remainingMassMarginKg} kg</div>`;
       } else if (selected) {
         // Selected rocket is infeasible — surface the failure reasons
@@ -1014,12 +1023,13 @@ function createHud(hostEl) {
         const reasons = (selected.failureReasons || []).join('; ');
         const alternatives = summary.allEvals
           .filter((r) => r.viable)
-          .map((r) => r.rocketId.toUpperCase())
-          .join(', ') || '无';
+          .map((r) => `${r.rocketId.toUpperCase()}(${r.estimatedSuccessRate})`)
+          .join(', ') || '无可用型号';
         evalEl.innerHTML =
-          `<div><span class="rl-err">✗ ${(selected.rocketId || '').toUpperCase()} 不适用</span></div>` +
+          `<div><span class="rl-err">✗ ${selected.rocketName} · 禁止发射</span></div>` +
+          `<div>需求 ${selected.metrics.requiredMassKg}kg / 有效运力 ${selected.metrics.effectiveCapacityKg}kg</div>` +
           `<div class="rl-dim">${reasons || '原因未知'}</div>` +
-          `<div class="rl-dimmer">其他可用: ${alternatives}</div>`;
+          `<div class="rl-dimmer">建议改用: ${alternatives}</div>`;
       } else {
         // No eval found for the selected rocketId (defensive)
         evalEl.innerHTML = `<span class="rl-dim">无数据</span>`;

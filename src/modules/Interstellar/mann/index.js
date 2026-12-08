@@ -181,7 +181,7 @@ export async function createBody({ scene, camera, renderer }) {
       orb.sprite.material.dispose();
       orb.sprite.userData.texture.dispose();
       for (const child of orb.sprite.children) {
-        child.material?.dispose?.();
+        child.material?.map?.dispose?.(); child.material?.dispose?.();
       }
     }
     // 双星系统:伴星在 scene,edmunds 是伴星子节点 —— 跟 Miller tab
@@ -190,10 +190,10 @@ export async function createBody({ scene, camera, renderer }) {
     companionSprite.material.dispose();
     companionSprite.userData.texture.dispose();
     for (const child of [...companionSprite.children]) {
-      child.material?.dispose?.();
+      child.material?.map?.dispose?.(); child.material?.dispose?.();
       child.userData?.texture?.dispose?.();
       for (const grandchild of [...child.children]) {
-        grandchild.material?.dispose?.();
+        grandchild.material?.map?.dispose?.(); child.material?.dispose?.();
         grandchild.userData?.texture?.dispose?.();
       }
     }

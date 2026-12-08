@@ -3,7 +3,10 @@ import { useEffect, useRef, useState } from 'react';
 import CosmosLanding from './components/CosmosLanding.jsx';
 import ModuleView from './components/ModuleView.jsx';
 import HelpModal from './components/HelpModal.jsx';
+import ToolsDirectory from './components/ToolsDirectory.jsx';
 import { HELP_CONTENT } from './data/helpContent.js';
+import { buildXhsPoster } from './utils/posterExport.js';
+import { attachMouseDragScroll } from './utils/dragScroll.js';
 
 const MODULES = [
   { id: 'landing', label: '首页', emoji: '✨' },
@@ -14,6 +17,11 @@ const MODULES = [
   { id: 'interstellar', label: '星际穿越', emoji: '🕳️' },
   { id: 'mcarlo', label: '蒙特卡洛 π', emoji: '🎯' },
   { id: 'polygonpi', label: '割圆求 π', emoji: '📐' },
+  { id: 'buffonpi', label: '蒲丰投针', emoji: '📍' },
+  { id: 'collisionpi', label: '碰撞求 π', emoji: '💥' },
+  { id: 'seriespi', label: '级数求 π', emoji: '🌀' },
+  { id: 'universe25', label: '25号宇宙', emoji: '🐭' },
+  { id: 'tools', label: '科学工具', emoji: '🧰' },
 ];
 
 export default function App() {
@@ -29,6 +37,11 @@ export default function App() {
   // module switching.
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
+  const navRef = useRef(null);
+
+  useEffect(() => {
+    return attachMouseDragScroll(navRef.current, { wheelHorizontal: true });
+  }, []);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -84,27 +97,50 @@ export default function App() {
     a.click();
     document.body.removeChild(a);
 
-    // 2) if download didn't fire (URL still active after a beat and
-    // no new recording has superseded it), surface an in-app save link.
+    // 2) surface an in-app fallback save link in case the embedded WebView
+    // blocked <a download>. Auto-dismiss after 8s so desktop users aren't
+    // stuck with a lingering dialog.
     setTimeout(() => {
-      // Skip the panel if the user already started a new recording —
-      // the previous URL has been revoked and showing a stale link would
-      // be confusing.
       if (recordingUrlRef.current !== url) return;
       setRecordSave({ url, filename, mime });
+      setTimeout(() => {
+        setRecordSave((curr) => (curr && curr.url === url ? null : curr));
+      }, 8000);
     }, 1500);
   };
 
   const [recordSave, setRecordSave] = useState(null);
+  const [posterPreview, setPosterPreview] = useState(null);
+
+  const onCapturePoster = () => {
+    setRecordError('');
+    try {
+      const mod = MODULES.find((m) => m.id === active) || MODULES[0];
+      const result = buildXhsPoster({
+        moduleId: active,
+        label: mod.label,
+        emoji: mod.emoji,
+      });
+      setPosterPreview(result);
+    } catch (e) {
+      setRecordError(e?.message || '出片失败');
+    }
+  };
 
   const onToggleRecord = () => {
     setRecordError('');
+    // Any previous save link belongs to an already-revoked blob URL.
+    setRecordSave(null);
     const existing = recorderRef.current;
     if (existing) {
       if (existing.state === 'recording') existing.stop();
       return;
     }
-    const canvas = document.querySelector('canvas');
+    const allCanvases = document.querySelectorAll('canvas');
+    const canvas =
+      document.querySelector('canvas[data-record-target="true"]') ||
+      allCanvases[allCanvases.length - 1] ||
+      null;
     if (!canvas) {
       setRecordError('找不到画布，无法录像');
       return;
@@ -184,7 +220,9 @@ export default function App() {
       } else {
         setRecordError('录像为空（0 字节），浏览器没收到任何帧');
       }
-      recorderRef.current = null;
+      // Only clear our own reference — a new recording may have started
+      // in the seconds between stop() and this async onstop callback.
+      if (recorderRef.current === recorder) recorderRef.current = null;
       setIsRecording(false);
       setRecordSeconds(0);
       // Detach our manual frame pump so the canvas capture doesn't keep
@@ -307,6 +345,18 @@ export default function App() {
           >
             ❓
           </button>
+          {active !== 'tools' && (
+            <button
+              type="button"
+              onClick={onCapturePoster}
+              aria-label="生成 3:4 小红书海报"
+              title="生成 3:4 小红书海报"
+              className="glass-panel px-2.5 py-2 pointer-events-auto active:scale-95 transition flex items-center gap-1 text-xs font-medium text-white/90 hover:text-white"
+            >
+              <span>📸</span>
+              <span className="hidden sm:inline">出片</span>
+            </button>
+          )}
           <button
             className={
               'glass-panel px-3 py-2 pointer-events-auto active:scale-95 transition flex items-center gap-1.5 ' +
@@ -335,7 +385,9 @@ export default function App() {
       <main className="absolute inset-0">
         {active === 'landing'
           ? <CosmosLanding active={active} onSelect={setActive} />
-          : <ModuleView moduleId={active} />}
+          : active === 'tools'
+            ? <ToolsDirectory />
+            : <ModuleView moduleId={active} />}
       </main>
 
       {/* Global help modal — content is whichever entry was requested
@@ -385,6 +437,52 @@ export default function App() {
         </div>
       )}
 
+      {/* 3:4 Xiaohongshu poster preview modal */}
+      {posterPreview && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm pointer-events-auto"
+          onClick={() => setPosterPreview(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="小红书 3:4 海报预览"
+        >
+          <div
+            className="glass-panel w-full max-w-sm p-4 shadow-2xl flex flex-col items-center gap-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-full flex items-center justify-between">
+              <span className="text-sm font-semibold text-white">📸 3:4 战绩海报已生成</span>
+              <button
+                type="button"
+                onClick={() => setPosterPreview(null)}
+                aria-label="关闭海报预览"
+                className="text-white/60 hover:text-white text-xl leading-none w-7 h-7 flex items-center justify-center rounded-full hover:bg-white/10"
+              >
+                ×
+              </button>
+            </div>
+            <img
+              src={posterPreview.dataUrl}
+              alt="小红书 3:4 战绩海报"
+              className="w-full max-h-[60vh] object-contain rounded-xl border border-white/15 select-auto"
+              style={{ WebkitTouchCallout: 'default' }}
+            />
+            <div className="w-full flex items-center gap-2">
+              <a
+                href={posterPreview.dataUrl}
+                download={posterPreview.filename}
+                className="btn-xhs flex-1 text-center text-xs py-2.5"
+              >
+                ⬇ 保存海报 PNG
+              </a>
+            </div>
+            <p className="text-[11px] text-white/50 text-center">
+              手机端如未自动下载，可直接长按上方海报保存到相册
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Save panel — appears if the auto-download didn't fire on this
           browser. User can long-press / right-click the link to save. */}
       {recordSave && (
@@ -394,9 +492,9 @@ export default function App() {
           aria-label="保存录像"
         >
           <div className="glass-panel p-3 text-sm">
-            <div className="font-medium text-white/90 mb-1">录像已就绪</div>
+            <div className="font-medium text-white/90 mb-1">录像已生成</div>
             <div className="text-xs text-white/70 mb-2">
-              浏览器没自动下载。点击或长按下方链接保存：
+              如浏览器未自动下载，可点击或长按下方链接保存：
             </div>
             <a
               href={recordSave.url}
@@ -416,19 +514,24 @@ export default function App() {
       )}
 
       {/* Desktop-only bottom nav. Hidden on mobile where the title dropdown takes over. */}
-      <nav className="hidden md:flex absolute bottom-3 left-1/2 -translate-x-1/2 z-30 glass-panel gap-1 px-2 py-2 max-w-[92vw] overflow-x-auto">
+      <nav ref={navRef} className="nav-shell hidden md:flex absolute bottom-3 left-1/2 -translate-x-1/2 z-30 glass-panel gap-0.5 px-2 py-2 max-w-[94vw] overflow-x-auto">
         {MODULES.map((m) => (
-          <button
-            key={m.id}
-            onClick={() => setActive(m.id)}
-            className={
-              'whitespace-nowrap px-3 py-2 rounded-xl text-xs font-medium transition ' +
-              (active === m.id ? 'accent-glow bg-xhs-red text-white' : 'text-white/80 hover:bg-white/10')
-            }
-          >
-            <span className="mr-1">{m.emoji}</span>
-            {m.label}
-          </button>
+          <div key={m.id} className="flex items-center flex-none">
+            {m.id === 'tools' && <span className="nav-sep" aria-hidden="true" />}
+            <button
+              onClick={() => setActive(m.id)}
+              aria-current={active === m.id ? 'page' : undefined}
+              className={
+                'whitespace-nowrap px-2.5 py-2 rounded-xl text-[11px] font-semibold tracking-wide transition-all duration-200 active:scale-95 ' +
+                (active === m.id
+                  ? 'accent-glow bg-gradient-to-r from-xhs-red to-xhs-pink text-white shadow-lg'
+                  : 'text-white/70 hover:text-white hover:bg-white/10')
+              }
+            >
+              <span className="mr-1 text-sm">{m.emoji}</span>
+              {m.label}
+            </button>
+          </div>
         ))}
       </nav>
     </div>

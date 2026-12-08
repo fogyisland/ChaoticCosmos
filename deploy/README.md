@@ -3,7 +3,7 @@
 ## 架构
 
 ```
-浏览器 ──https──> nginx:443 ──proxy_pass──> Node.js (serve.mjs):3000 ──> dist/
+浏览器 ──https──> nginx:443 ──proxy_pass──> Node.js (serve.mjs):8890 ──> dist/
                                               │
                                               └─ SPA fallback / Cache-Control / MIME
 ```
@@ -102,10 +102,10 @@ certbot 会自动改 `nginx.conf` 加 443 段,无需手改。
 
 ## 五、验证清单
 
-1. `curl http://127.0.0.1:3000/_health` → `{"ok":true,...}` ✅
+1. `curl http://127.0.0.1:8890/_health` → `{"ok":true,...}` ✅
 2. 浏览器打开 `https://vibecomos.example.com` → 首页加载 ✅
-3. 点底部 tab 进入「星际穿越」,地址栏变成 `/interstellar` ✅
-4. **F5 直接刷新深链接** → 页面正常,不 404 ✅
+3. 点底部 tab 进入「星际穿越」→ 画布淡入,模块正常渲染 ✅
+4. **F5 刷新** → 回到首页(应用用 React state 切换模块,没有客户端路由 / 深链接) ✅
 5. DevTools Network 看 `assets/*.js` 的 `Cache-Control` 头是 `public, immutable` ✅
 
 ## 六、更新

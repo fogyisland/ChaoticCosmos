@@ -1105,6 +1105,76 @@ function neptuneTexture() {
 }
 
 // ============================================================================
+// Moon surface — procedural maria + craters. Unlike the 8 planets the Moon
+// is rendered with a custom phase shader (see render.js), but it still uses
+// the same equirectangular CanvasTexture pipeline.
+// ============================================================================
+
+function moonTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = TEX_W;
+  canvas.height = TEX_H;
+  const ctx = canvas.getContext('2d');
+  const img = ctx.createImageData(TEX_W, TEX_H);
+
+  const hash = (x, y) => {
+    let h = x * 374761393 + y * 668265263;
+    h = (h ^ (h >> 13)) * 1274126177;
+    return ((h ^ (h >> 16)) >>> 0) / 4294967295;
+  };
+  const noise = (x, y) => {
+    const xi = Math.floor(x), yi = Math.floor(y);
+    const xf = x - xi, yf = y - yi;
+    const u = xf * xf * (3 - 2 * xf);
+    const v = yf * yf * (3 - 2 * yf);
+    const a = hash(xi, yi), b = hash(xi + 1, yi);
+    const c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
+    return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+  };
+  const fbm = (x, y) => {
+    let sum = 0;
+    let amp = 0.5;
+    let frequency = 1;
+    for (let octave = 0; octave < 4; octave++) {
+      sum += amp * noise(x * frequency, y * frequency);
+      amp *= 0.5;
+      frequency *= 2;
+    }
+    return sum;
+  };
+
+  for (let y = 0; y < TEX_H; y++) {
+    for (let x = 0; x < TEX_W; x++) {
+      const maria = fbm(x / 58, y / 58) > 0.53;
+      const detail = fbm(x / 9 + 31, y / 9 + 17);
+      const shade = (maria ? 92 : 168) + (detail - 0.5) * 36;
+      const idx = (y * TEX_W + x) * 4;
+      img.data[idx] = shade * 1.03;
+      img.data[idx + 1] = shade * 1.01;
+      img.data[idx + 2] = shade * 0.96;
+      img.data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  for (let i = 0; i < 220; i++) {
+    const x = (i * 137 + 29) % TEX_W;
+    const y = 18 + ((i * 79 + 11) % (TEX_H - 36));
+    const radius = 1.2 + ((i * 31) % 13) / 13 * 4.5;
+    ctx.strokeStyle = 'rgba(40,40,44,0.30)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(225,225,220,0.10)';
+    ctx.beginPath();
+    ctx.arc(x - 0.6, y - 0.6, Math.max(0.6, radius * 0.55), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  return wrap(canvas);
+}
+
+// ============================================================================
 // Public API — switch on planet id.
 // ============================================================================
 
@@ -1138,4 +1208,9 @@ export function createPlanetTexture(planetId) {
 // the planets.
 export function createSunTexture() {
   return sunTexture();
+}
+
+// Moon is not in the PLANETS list, so expose its painter separately.
+export function createMoonTexture() {
+  return moonTexture();
 }

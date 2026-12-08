@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>从夸克到宇宙 · 尺度探索器</title>
+<style>
+  :root{--bg:#07070d;--panel:rgba(18,18,26,.74);--border:rgba(255,255,255,.1);
+    --text:#e7e7ea;--muted:rgba(231,231,234,.55);--red:#ff2442;--pink:#ff5b7c;--green:#7fe5a0;--amber:#ffd66b;--blue:#5dade2}
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden}
+  .app{position:relative;display:flex;flex-direction:column;height:100%;padding:10px;gap:8px}
+  header{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+  .title{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;white-space:nowrap}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--red);animation:pulse 2.4s infinite}
+  @keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 10px var(--red)}50%{opacity:.35;box-shadow:0 0 3px var(--red)}}
+  main{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:8px}
+  .panel{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:13px;overflow-y:auto}
+  .stage{position:relative;display:flex;align-items:center;justify-content:center}
+  #cv{max-width:100%;border-radius:10px}
+  .panel h2{margin:0 0 9px;font-size:10px;letter-spacing:.12em;color:var(--muted);font-weight:600}
+  .scale-display{font:700 13px/1.5 ui-monospace,Menlo,monospace;color:var(--amber);margin-bottom:6px}
+  .name{font:700 26px/1.2 ui-monospace,Menlo,monospace;color:#fff}
+  .desc{font-size:11px;line-height:1.75;color:rgba(231,231,234,.8);margin-top:9px}
+  .ctrl{margin-top:14px}
+  .ctrl label{display:flex;justify-content:space-between;font-size:11px;margin-bottom:6px;color:var(--muted)}
+  .ctrl label output{color:var(--pink);font-family:ui-monospace,Menlo,monospace}
+  input[type=range]{width:100%;height:16px;margin:0;accent-color:var(--red);-webkit-appearance:none;appearance:none;background:transparent;cursor:pointer}
+  input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:9px;background:linear-gradient(90deg,#5dade2,#ffd66b,#ff5b7c)}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:-5px;border-radius:50%;background:#fff}
+  .ticks{display:flex;justify-content:space-between;font:9px ui-monospace,monospace;color:var(--muted);margin-top:2px}
+  .rows{margin-top:11px;border-top:1px solid var(--border);padding-top:9px;display:flex;flex-direction:column;gap:5px}
+  .row{display:flex;justify-content:space-between;font:500 11px/1.5 ui-monospace,Menlo,monospace}
+  .row span:first-child{color:var(--muted)}
+  .btns{display:flex;gap:5px;margin-top:10px;flex-wrap:wrap}
+  .act{flex:1;min-width:60px;padding:8px;border-radius:9px;border:1px solid var(--border);background:rgba(255,255,255,.08);color:var(--text);font-size:10px;font-weight:600;cursor:pointer}
+  .act.on{background:var(--red);border-color:var(--red);color:#fff}
+  .note{font:10px/1.7 ui-monospace,Menlo,monospace;color:var(--muted);margin-top:9px}
+  @media(max-width:767px){.app{padding:6px;gap:6px}main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(240px,1fr) auto}}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/* ===== POLISH:LAYER (auto-injected by scripts/polish.mjs) ===== */
+:root{
+  --pl-accent:#ff2d55;
+  --pl-accent-2:#7c5cff;
+  --pl-cyan:#39e0ff;
+  --pl-shadow:0 22px 60px -30px rgba(0,0,0,.95);
+}
+html{scrollbar-color:rgba(255,255,255,.18) transparent}
+body::after{
+  content:"";
+  position:fixed;
+  inset:-25%;
+  z-index:0;
+  pointer-events:none;
+  background:
+    radial-gradient(ellipse 38% 30% at 14% 6%, rgba(124,92,255,.20), transparent 72%),
+    radial-gradient(ellipse 32% 28% at 86% 94%, rgba(57,224,255,.13), transparent 72%),
+    radial-gradient(ellipse 26% 22% at 72% 8%, rgba(255,45,85,.12), transparent 72%);
+  animation:pl-aurora 26s ease-in-out infinite alternate;
+}
+@keyframes pl-aurora{
+  from{transform:translate3d(-2%,-1%,0) scale(1)}
+  to{transform:translate3d(2%,1.5%,0) scale(1.1)}
+}
+.app{position:relative;z-index:1;isolation:isolate;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+html,body{overscroll-behavior-y:contain;-webkit-tap-highlight-color:transparent}
+button,input[type=range],.chip,.reagent,.act,.freq,.letter,.tabs button{touch-action:manipulation}
+
+/* Elevated glass surfaces with gradient hairline */
+.panel{
+  position:relative;
+  background:
+    linear-gradient(158deg, rgba(255,255,255,.07), rgba(255,255,255,.012) 46%),
+    rgba(15,15,23,.76);
+  border:1px solid rgba(255,255,255,.11);
+  box-shadow:var(--pl-shadow), inset 0 1px 0 rgba(255,255,255,.07);
+  -webkit-backdrop-filter:blur(16px) saturate(150%);
+  backdrop-filter:blur(16px) saturate(150%);
+}
+.panel::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  border-radius:inherit;
+  padding:1px;
+  pointer-events:none;
+  opacity:.75;
+  background:linear-gradient(135deg,rgba(255,255,255,.18),transparent 28%,transparent 72%,rgba(124,92,255,.20));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;
+  mask-composite:exclude;
+}
+
+/* Section headings with accent rail */
+.panel h2,.panel h1{position:relative;padding-left:12px;color:#f2f3f8;font-weight:700}
+.panel h2::before{
+  content:"";
+  position:absolute;
+  left:0;
+  top:50%;
+  transform:translateY(-50%);
+  width:3px;
+  height:13px;
+  border-radius:3px;
+  background:linear-gradient(180deg,var(--pl-accent),var(--pl-accent-2));
+  box-shadow:0 0 12px rgba(255,45,85,.55);
+}
+
+/* Tactile controls */
+.chip,.reagent,.act,.freq,.letter,.tabs button,.cell,.target{
+  transition:transform .2s cubic-bezier(.2,.9,.25,1.3),box-shadow .2s,border-color .2s,background .2s,opacity .2s;
+  cursor:pointer;
+}
+.chip:hover,.reagent:hover,.act:hover,.freq:hover,.letter:hover,.tabs button:hover{
+  transform:translateY(-2px);
+  box-shadow:0 12px 24px -12px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.16);
+}
+.chip:active,.reagent:active,.act:active,.freq:active,.letter:active,.tabs button:active{transform:scale(.94)}
+.act.primary,.chip.on,.reagent.on,.freq.on,.letter.on,.tabs button.active{
+  box-shadow:0 10px 26px -12px rgba(255,45,85,.9),0 0 0 1px rgba(255,255,255,.12),inset 0 1px 0 rgba(255,255,255,.25);
+}
+input[type=range]::-webkit-slider-thumb{
+  box-shadow:0 0 0 4px rgba(255,45,85,.15),0 0 16px rgba(255,45,85,.6)!important;
+}
+input[type=range]::-moz-range-thumb{
+  box-shadow:0 0 0 4px rgba(255,45,85,.15),0 0 16px rgba(255,45,85,.6)!important;
+}
+
+/* Numeric display glow */
+.big,.pi-value,.freq-big,.score b,.name{font-variant-numeric:tabular-nums;text-shadow:0 0 30px rgba(124,92,255,.38)}
+
+/* Accessible focus + refined scrollbar */
+:focus-visible{outline:2px solid var(--pl-cyan)!important;outline-offset:3px!important}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:99px}
+::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.30)}
+
+/* Entrance choreography */
+@keyframes pl-rise{from{opacity:0;transform:translateY(16px) scale(.99)}to{opacity:1;transform:none}}
+header,.tabs,.panel{animation:pl-rise .55s cubic-bezier(.2,.8,.2,1) both}
+.panel:nth-of-type(2){animation-delay:.07s}
+.panel:nth-of-type(3){animation-delay:.13s}
+
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+/* ===== END POLISH:LAYER ===== */
+
+</style>
+</head>
+<body>
+<div class="app">
+  <header><div class="title"><span class="dot"></span><span>🔬 从夸克到宇宙 · 尺度探索器</span></div></header>
+  <main>
+    <section class="panel stage"><canvas id="cv" width="520" height="400"></canvas></section>
+    <aside class="panel">
+      <h2>当前尺度</h2>
+      <div class="scale-display" id="size"></div>
+      <div class="name" id="name"></div>
+      <div class="desc" id="desc"></div>
+      <div class="rows" id="rows"></div>
+      <div class="ctrl"><label>尺度（对数，米）<output id="outExp">0</output></label>
+        <input type="range" id="exp" min="-18" max="27" step="0.1" value="-15">
+        <div class="ticks"><span>夸克</span><span>细胞</span><span>人</span><span>地球</span><span>宇宙</span></div></div>
+      <div class="btns" id="shortcuts"></div>
+      <div class="note">每滑一格，尺度扩大约 10^(0.1) ≈ 1.26 倍。拖动滑杆感受 45 个数量级的跨度。</div>
+    </aside>
+  </main>
+</div>
+<script>
+(function(){
+  'use strict';
+  var canvas=document.getElementById('cv'),ctx=canvas.getContext('2d');
+  var el={exp:document.getElementById('exp'),out:document.getElementById('outExp'),
+    size:document.getElementById('size'),name:document.getElementById('name'),
+    desc:document.getElementById('desc'),rows:document.getElementById('rows'),
+    shortcuts:document.getElementById('shortcuts')};
+
+  var SCALES=[
+    {e:-18,n:'夸克',d:'目前已知的基本粒子，尺度小于 10⁻¹⁸ m。质子由夸克组成，夸克至今未被观测到有内部结构。',facts:['构成质子/中子','六种"味"','禁闭在强子内']},
+    {e:-15,n:'质子',d:'直径约 1.7×10⁻¹⁵ m。由两个上夸克和一个下夸克通过强相互作用结合。',facts:['质量 1.67×10⁻²⁷ kg','带正电','原子核的核心']},
+    {e:-12,n:'原子',d:'直径约 10⁻¹⁰ m。电子云包裹原子核，原子内部几乎全是空的。',facts:['原子核仅占体积 1/10¹⁵','电子质量约质子 1/1836','元素由质子数决定']},
+    {e:-9,n:'DNA 双螺旋',d:'直径约 2 nm。两条反向平行的核苷酸链缠绕成双螺旋，携带遗传信息。',facts:['每圈 10.5 碱基对','人体细胞 DNA 总长约 2 m','碱基配对 A-T / G-C']},
+    {e:-6,n:'细胞',d:'典型真核细胞直径约 10–30 μm。细胞是生命的基本结构与功能单位。',facts:['人体约 30 万亿个细胞','线粒体是"能量工厂"','细胞核储存 DNA']},
+    {e:-3,n:'蚂蚁',d:'体长约 2–5 mm。蚂蚁能举起自身体重数十倍，是社会性昆虫的典型代表。',facts:['触角传递信息素','群落有分工','外骨骼几丁质']},
+    {e:0,n:'人类',d:'身高约 1.7 m。从细胞到人体跨越约 6 个数量级。',facts:['约 30 万亿细胞','206 块骨头','基因组 30 亿碱基']},
+    {e:3,n:'山峰',d:'高度约 1 km。珠穆朗玛峰约 8.8 km。',facts:['板块碰撞隆起','风化持续塑造','对流层顶约 12 km']},
+    {e:6,n:'城市',d:'尺度约 10 km。一座大城市的人口密度可达每平方公里上万人。',facts:['热岛效应','城市微气候','交通网络分形']},
+    {e:9,n:'地球',d:'半径约 6371 km。地球是已知唯一存在生命的星球。',facts:['大气层约 100 km','地核温度约 5400°C','表面 71% 是水']},
+    {e:12,n:'太阳系',d:'日地距离约 1.5 亿 km（1 AU）。海王星轨道半径约 30 AU。',facts:['8 大行星','光从太阳到地球约 8 分钟','奥尔特云延伸至 1 光年']},
+    {e:15,n:'光年尺度',d:'1 光年约 9.46 万亿 km。比邻星距我们约 4.24 光年。',facts:['光走一年距离','最近的恒星','星际空间极真空']},
+    {e:18,n:'银河系',d:'直径约 10 万光年，包含约 1000–4000 亿颗恒星。太阳位于一条旋臂中。',facts:['中心有超大质量黑洞','地球绕银心一周约 2.3 亿年','棒旋星系']},
+    {e:21,n:'星系团',d:'尺度约 1000 万光年。本星系群包含银河系、仙女座星系等约 50 个星系。',facts:['引力束缚系统','星系间有热气体','超星系团更大']},
+    {e:24,n:'可观测宇宙',d:'直径约 930 亿光年。宇宙年龄约 138 亿年，因空间膨胀可观测范围大于 138 亿光年。',facts:['约 2 万亿星系','宇宙微波背景','哈勃常数描述膨胀']}
+  ];
+
+  function nearest(exp){
+    var best=SCALES[0];
+    for(var i=0;i<SCALES.length;i++) if(Math.abs(SCALES[i].e-exp)<Math.abs(best.e-exp))best=SCALES[i];
+    return best;
+  }
+
+  function fmtSize(exp){
+    var v=Math.pow(10,exp);
+    if(exp<=-6)return v.toExponential(2)+' m';
+    if(exp<3)return (v*100).toFixed(1)+' cm';
+    if(exp<6)return v.toFixed(1)+' m';
+    if(exp<9)return (v/1000).toFixed(1)+' km';
+    if(exp<12)return (v/1e6).toFixed(1)+' 百万 km';
+    if(exp<15)return (v/1.496e11).toFixed(1)+' AU';
+    return (v/9.46e15).toFixed(1)+' 光年';
+  }
+
+  function draw(exp,s){
+    var w=canvas.width,h=canvas.height;
+    ctx.fillStyle='#05050c';ctx.fillRect(0,0,w,h);
+    var cx=w/2,cy=h/2;
+    var t=(exp-s.e)*0.08;
+    // Stylized fractal-ish illustration keyed to the scale family.
+    ctx.save();ctx.translate(cx,cy);
+    if(exp<0){
+      for(var i=0;i<3;i++){
+        ctx.beginPath();ctx.arc((i-1)*18,Math.sin(i*2)*10,7+Math.abs(t)*6,0,6.284);
+        ctx.fillStyle=['#ff5b7c','#5dade2','#ffd66b'][i];ctx.fill();
+      }
+      ctx.strokeStyle='rgba(255,255,255,.25)';ctx.beginPath();ctx.arc(0,0,44,0,6.284);ctx.stroke();
+    }else if(exp<3){
+      ctx.strokeStyle='#5dade2';ctx.lineWidth=2;
+      for(var k=0;k<6;k++){ctx.beginPath();ctx.moveTo(0,0);
+        ctx.lineTo(Math.cos(k*1.05)*80,Math.sin(k*1.05)*80);ctx.stroke();}
+      ctx.fillStyle='#ffd66b';ctx.beginPath();ctx.arc(0,0,18,0,6.284);ctx.fill();
+    }else{
+      var rings=Math.min(7,Math.max(3,Math.round((exp+18)/7)));
+      for(var r=rings;r>=1;r--){
+        ctx.strokeStyle='rgba('+[93,173,226][r%3]+','+[180,110,255][r%3]+','+255+','+(0.15+0.08*r)+')';
+        ctx.beginPath();ctx.arc(0,0,r*30+Math.abs(t)*10,0,6.284);ctx.stroke();
+      }
+      ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(0,0,6,0,6.284);ctx.fill();
+    }
+    ctx.restore();
+    // Scale bar
+    ctx.fillStyle='rgba(255,255,255,.5)';ctx.font='11px ui-monospace,monospace';
+    ctx.fillText(fmtSize(exp),20,28);
+    ctx.strokeStyle='rgba(255,255,255,.4)';ctx.beginPath();ctx.moveTo(20,36);ctx.lineTo(160,36);ctx.stroke();
+  }
+
+  function render(){
+    var exp=Number(el.exp.value);el.out.textContent=exp.toFixed(1);
+    var s=nearest(exp);
+    el.size.textContent=fmtSize(exp);
+    el.name.textContent=s.n;
+    el.desc.textContent=s.d;
+    el.rows.innerHTML=s.facts.map(function(f){return '<div class="row"><span>•</span><span>'+f+'</span></div>';}).join('');
+    draw(exp,s);
+  }
+
+  el.exp.addEventListener('input',render);
+  el.shortcuts.innerHTML=[-15,-6,0,6,9,15,24].map(function(e){
+    return '<button class="act" data-e="'+e+'">'+({'-15':'质子','-6':'细胞','0':'人','6':'城市','9':'地球','15':'光年','24':'宇宙'})[e]+'</button>';
+  }).join('');
+  el.shortcuts.querySelectorAll('button').forEach(function(b){b.onclick=function(){el.exp.value=this.dataset.e;render();};});
+  window.addEventListener('resize',function(){render();});
+  render();
+})();
+</script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<!-- POLISH:JS:START -->
+<script>
+(function(){
+  'use strict';
+  if(window.__polishReady)return;
+  window.__polishReady=true;
+  var st=document.createElement('style');
+  st.textContent='@keyframes pl-ripple{to{transform:scale(1);opacity:0}}';
+  document.head.appendChild(st);
+  document.addEventListener('pointerdown',function(e){
+    var t=e.target&&e.target.closest?e.target.closest('.act.primary,.chip,.reagent,.tabs button'):null;
+    if(!t)return;
+    var rect=t.getBoundingClientRect();
+    var size=Math.max(rect.width,rect.height)*2.4;
+    var r=document.createElement('span');
+    r.style.cssText='position:absolute;border-radius:50%;pointer-events:none;background:rgba(255,255,255,.30);transform:scale(0);animation:pl-ripple .55s ease-out forwards;z-index:0';
+    r.style.width=size+'px';r.style.height=size+'px';
+    r.style.left=(e.clientX-rect.left-size/2)+'px';
+    r.style.top=(e.clientY-rect.top-size/2)+'px';
+    if(getComputedStyle(t).position==='static')t.style.position='relative';
+    var prev=t.style.overflow;
+    t.style.overflow='hidden';
+    t.appendChild(r);
+    setTimeout(function(){if(r.parentNode)r.parentNode.removeChild(r);t.style.overflow=prev;},620);
+  });
+})();
+</script>
+<!-- POLISH:JS:END -->
+
+</body>
+</html>

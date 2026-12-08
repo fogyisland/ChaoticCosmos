@@ -19,33 +19,44 @@
 const PI_TRUE = Math.PI;
 const SEQUENCE = [6, 12, 24, 48, 96, 192, 384, 768, 1536, 3072, 6144];
 
+// Drawing every vertex of a 6144-gon twice per frame would cost 12k arcs
+// and buy nothing visually (they collapse into a solid ring). Sample at
+// most this many evenly-spaced vertices per polygon so the `vertexSize`
+// slider stays meaningful at every rung of the ladder with bounded cost.
+const MAX_VERTEX_DOTS = 256;
+
+/**
+ * Pick `count` evenly-spaced vertex indices out of `n`.
+ * Exported as a pure function so the sampling contract is unit-testable
+ * without a DOM/canvas (vitest runs in the `node` environment).
+ *
+ * @param {number} n polygon vertex count, must be a positive integer
+ * @param {number} maxDots upper bound on returned indices
+ * @returns {number[]} strictly increasing indices in [0, n)
+ */
+export function sampleVertexIndices(n, maxDots = MAX_VERTEX_DOTS) {
+  if (!Number.isInteger(n) || n <= 0) return [];
+  const limit = Number.isInteger(maxDots) && maxDots > 0 ? maxDots : MAX_VERTEX_DOTS;
+  const count = Math.min(n, limit);
+  if (count === n) return Array.from({ length: n }, (_, idx) => idx);
+  const stride = n / count;
+  const out = new Array(count);
+  for (let idx = 0; idx < count; idx++) out[idx] = Math.floor(idx * stride);
+  // With stride > 1 the samples are strictly increasing, but guard anyway
+  // so a malformed call can never produce duplicate dots.
+  return out.filter((v, idx) => idx === 0 || v > out[idx - 1]);
+}
+
 export function createPolygonPI(el, opts = {}) {
   const canvas = document.createElement('canvas');
+  canvas.dataset.recordTarget = 'true';
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;';
   el.appendChild(canvas);
   const ctx = canvas.getContext('2d');
 
-  // HUD — same layout / typography as MonteCarloPI so the two modules
-  // read as siblings in the carousel.
+  // HUD — same layout / typography as MonteCarloPI (desktop: right side; mobile: top bar via .pi-hud).
   const hud = document.createElement('div');
-  hud.className = 'polypi-hud';
-  hud.style.cssText = [
-    'position:absolute',
-    'top:50%',
-    'right:24px',
-    'transform:translateY(-50%)',
-    'color:#E8E4D9',
-    'font:600 14px/1.6 ui-monospace,Menlo,Consolas,monospace',
-    'padding:14px 18px',
-    'background:rgba(10,14,26,0.55)',
-    'border:1px solid rgba(255,255,255,0.12)',
-    'border-radius:10px',
-    'backdrop-filter:blur(6px)',
-    'pointer-events:none',
-    'min-width:200px',
-    'text-align:right',
-    'letter-spacing:0.02em',
-  ].join(';');
+  hud.className = 'polypi-hud pi-hud';
   el.appendChild(hud);
 
   // Live state. SEQUENCE is the doubling ladder; idx tracks which rung
@@ -73,8 +84,9 @@ export function createPolygonPI(el, opts = {}) {
   function computeLayout() {
     const w = el.clientWidth;
     const h = el.clientHeight;
-    const size = Math.min(w, h) * 0.7;
-    layout = { cx: w / 2, cy: h / 2, r: size / 2 };
+    const isNarrow = w < 768;
+    const size = isNarrow ? Math.min(w * 0.78, h * 0.48) : Math.min(w, h) * 0.7;
+    layout = { cx: w / 2, cy: isNarrow ? h * 0.53 : h / 2, r: size / 2 };
   }
 
   function resize() {
@@ -123,7 +135,8 @@ export function createPolygonPI(el, opts = {}) {
   function draw() {
     const w = el.clientWidth;
     const h = el.clientHeight;
-    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#0b0b10';
+    ctx.fillRect(0, 0, w, h);
 
     const { cx, cy, r } = layout;
     const n = currentN();
@@ -153,6 +166,30 @@ export function createPolygonPI(el, opts = {}) {
       ctx.strokeStyle = '#5DADE2';
       ctx.lineWidth = lwPoly;
       ctx.stroke(getPath(n, true));
+    }
+
+    // Vertex highlight — this is what the `vertexSize` slider drives.
+    // Radius is expressed in normalized units (vertexSize / r) so the
+    // dots stay exactly `vertexSize` CSS pixels across viewport sizes.
+    // Setting the slider to 0 disables the overlay entirely.
+    const vertexRadius = Number(params.vertexSize) / r;
+    if (Number.isFinite(vertexRadius) && vertexRadius > 0) {
+      const indices = sampleVertexIndices(n);
+      for (const isOuter of [false, true]) {
+        if (isOuter ? !params.showOuter : !params.showInner) continue;
+        const polyRadius = isOuter ? 1 / Math.cos(Math.PI / n) : 1;
+        const phase = isOuter ? Math.PI / n : 0;
+        ctx.beginPath();
+        for (const k of indices) {
+          const angle = 2 * Math.PI * k / n + phase;
+          const x = polyRadius * Math.cos(angle);
+          const y = polyRadius * Math.sin(angle);
+          ctx.moveTo(x + vertexRadius, y);
+          ctx.arc(x, y, vertexRadius, 0, Math.PI * 2);
+        }
+        ctx.fillStyle = isOuter ? 'rgba(93,173,226,0.95)' : 'rgba(255,214,107,0.95)';
+        ctx.fill();
+      }
     }
 
     ctx.restore();

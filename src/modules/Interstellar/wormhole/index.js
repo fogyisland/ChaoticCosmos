@@ -13,7 +13,7 @@ import { bindOrbit, planetKeyFromName } from '../shared/orbitMotion.js';
 function disposeSpriteTree(node) {
   for (const child of [...node.children]) {
     disposeSpriteTree(child);
-    child.material?.dispose?.();
+    child.material?.map?.dispose?.(); child.material?.dispose?.();
     child.userData?.texture?.dispose?.();
   }
 }

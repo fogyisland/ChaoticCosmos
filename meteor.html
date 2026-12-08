@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>流星雨参数模拟器</title>
+<style>
+  :root{--bg:#05050c;--panel:rgba(18,18,26,.74);--border:rgba(255,255,255,.1);
+    --text:#e7e7ea;--muted:rgba(231,231,234,.55);--red:#ff2442;--pink:#ff5b7c;--amber:#ffd66b}
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden}
+  .app{position:relative;display:flex;flex-direction:column;height:100%;padding:10px;gap:8px}
+  header{display:flex;align-items:center;justify-content:space-between;flex:0 0 auto;gap:8px}
+  .title{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;white-space:nowrap}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--red);animation:pulse 2.4s infinite}
+  @keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 10px var(--red)}50%{opacity:.35;box-shadow:0 0 3px var(--red)}}
+  main{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:8px}
+  .stage{position:relative;min-width:0;min-height:0;border-radius:14px;overflow:hidden;border:1px solid var(--border);background:#030308}
+  #sky{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .tip{position:absolute;left:11px;bottom:10px;font-size:10px;color:rgba(255,255,255,.42);pointer-events:none}
+  .side{display:flex;flex-direction:column;gap:8px;min-height:0;overflow-y:auto}
+  .panel{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:12px}
+  .panel h2{margin:0 0 9px;font-size:10px;letter-spacing:.12em;color:var(--muted);font-weight:600}
+  .big{font:700 32px/1 ui-monospace,Menlo,monospace;color:#fff}
+  .big small{font-size:11px;color:var(--muted);font-weight:500;margin-left:5px}
+  .rows{margin-top:10px;border-top:1px solid var(--border);padding-top:8px;display:flex;flex-direction:column;gap:5px}
+  .row{display:flex;justify-content:space-between;font:500 11px/1.5 ui-monospace,Menlo,monospace}
+  .row span:first-child{color:var(--muted)}
+  .ctrl{margin-top:10px}.ctrl:first-of-type{margin-top:0}
+  .ctrl label{display:flex;justify-content:space-between;font-size:11px;margin-bottom:5px;color:rgba(231,231,234,.82)}
+  .ctrl label output{color:var(--pink);font-family:ui-monospace,Menlo,monospace}
+  input[type=range]{width:100%;height:16px;margin:0;accent-color:var(--red);-webkit-appearance:none;appearance:none;background:transparent;cursor:pointer}
+  input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:9px;background:rgba(255,255,255,.16)}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;margin-top:-5px;border-radius:50%;background:var(--red)}
+  input[type=range]::-moz-range-track{height:3px;border-radius:9px;background:rgba(255,255,255,.16)}
+  input[type=range]::-moz-range-thumb{width:13px;height:13px;border:none;border-radius:50%;background:var(--red)}
+  .btns{display:flex;gap:6px;margin-top:12px}
+  .act{flex:1;padding:9px;border-radius:10px;border:1px solid var(--border);background:rgba(255,255,255,.08);
+    color:var(--text);font-size:11px;font-weight:600;cursor:pointer}
+  .act.primary{background:var(--red);border-color:var(--red);color:#fff}
+  .act:active{transform:scale(.96)}
+  .note{font:10px/1.7 ui-monospace,Menlo,monospace;color:var(--muted);margin-top:9px}
+  .chips{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px}
+  .chip{flex:1 1 auto;padding:6px 8px;border-radius:9px;border:1px solid var(--border);background:rgba(255,255,255,.05);
+    color:var(--text);font-size:11px;font-weight:600;text-align:center}
+  .chip.on{background:var(--red);border-color:var(--red);color:#fff}
+  @media(max-width:767px){.app{padding:6px;gap:6px}main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(260px,1fr) auto}}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/* ===== POLISH:LAYER (auto-injected by scripts/polish.mjs) ===== */
+:root{
+  --pl-accent:#ff2d55;
+  --pl-accent-2:#7c5cff;
+  --pl-cyan:#39e0ff;
+  --pl-shadow:0 22px 60px -30px rgba(0,0,0,.95);
+}
+html{scrollbar-color:rgba(255,255,255,.18) transparent}
+body::after{
+  content:"";
+  position:fixed;
+  inset:-25%;
+  z-index:0;
+  pointer-events:none;
+  background:
+    radial-gradient(ellipse 38% 30% at 14% 6%, rgba(124,92,255,.20), transparent 72%),
+    radial-gradient(ellipse 32% 28% at 86% 94%, rgba(57,224,255,.13), transparent 72%),
+    radial-gradient(ellipse 26% 22% at 72% 8%, rgba(255,45,85,.12), transparent 72%);
+  animation:pl-aurora 26s ease-in-out infinite alternate;
+}
+@keyframes pl-aurora{
+  from{transform:translate3d(-2%,-1%,0) scale(1)}
+  to{transform:translate3d(2%,1.5%,0) scale(1.1)}
+}
+.app{position:relative;z-index:1;isolation:isolate;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+html,body{overscroll-behavior-y:contain;-webkit-tap-highlight-color:transparent}
+button,input[type=range],.chip,.reagent,.act,.freq,.letter,.tabs button{touch-action:manipulation}
+
+/* Elevated glass surfaces with gradient hairline */
+.panel{
+  position:relative;
+  background:
+    linear-gradient(158deg, rgba(255,255,255,.07), rgba(255,255,255,.012) 46%),
+    rgba(15,15,23,.76);
+  border:1px solid rgba(255,255,255,.11);
+  box-shadow:var(--pl-shadow), inset 0 1px 0 rgba(255,255,255,.07);
+  -webkit-backdrop-filter:blur(16px) saturate(150%);
+  backdrop-filter:blur(16px) saturate(150%);
+}
+.panel::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  border-radius:inherit;
+  padding:1px;
+  pointer-events:none;
+  opacity:.75;
+  background:linear-gradient(135deg,rgba(255,255,255,.18),transparent 28%,transparent 72%,rgba(124,92,255,.20));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;
+  mask-composite:exclude;
+}
+
+/* Section headings with accent rail */
+.panel h2,.panel h1{position:relative;padding-left:12px;color:#f2f3f8;font-weight:700}
+.panel h2::before{
+  content:"";
+  position:absolute;
+  left:0;
+  top:50%;
+  transform:translateY(-50%);
+  width:3px;
+  height:13px;
+  border-radius:3px;
+  background:linear-gradient(180deg,var(--pl-accent),var(--pl-accent-2));
+  box-shadow:0 0 12px rgba(255,45,85,.55);
+}
+
+/* Tactile controls */
+.chip,.reagent,.act,.freq,.letter,.tabs button,.cell,.target{
+  transition:transform .2s cubic-bezier(.2,.9,.25,1.3),box-shadow .2s,border-color .2s,background .2s,opacity .2s;
+  cursor:pointer;
+}
+.chip:hover,.reagent:hover,.act:hover,.freq:hover,.letter:hover,.tabs button:hover{
+  transform:translateY(-2px);
+  box-shadow:0 12px 24px -12px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.16);
+}
+.chip:active,.reagent:active,.act:active,.freq:active,.letter:active,.tabs button:active{transform:scale(.94)}
+.act.primary,.chip.on,.reagent.on,.freq.on,.letter.on,.tabs button.active{
+  box-shadow:0 10px 26px -12px rgba(255,45,85,.9),0 0 0 1px rgba(255,255,255,.12),inset 0 1px 0 rgba(255,255,255,.25);
+}
+input[type=range]::-webkit-slider-thumb{
+  box-shadow:0 0 0 4px rgba(255,45,85,.15),0 0 16px rgba(255,45,85,.6)!important;
+}
+input[type=range]::-moz-range-thumb{
+  box-shadow:0 0 0 4px rgba(255,45,85,.15),0 0 16px rgba(255,45,85,.6)!important;
+}
+
+/* Numeric display glow */
+.big,.pi-value,.freq-big,.score b,.name{font-variant-numeric:tabular-nums;text-shadow:0 0 30px rgba(124,92,255,.38)}
+
+/* Accessible focus + refined scrollbar */
+:focus-visible{outline:2px solid var(--pl-cyan)!important;outline-offset:3px!important}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:99px}
+::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.30)}
+
+/* Entrance choreography */
+@keyframes pl-rise{from{opacity:0;transform:translateY(16px) scale(.99)}to{opacity:1;transform:none}}
+header,.tabs,.panel{animation:pl-rise .55s cubic-bezier(.2,.8,.2,1) both}
+.panel:nth-of-type(2){animation-delay:.07s}
+.panel:nth-of-type(3){animation-delay:.13s}
+
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+/* ===== END POLISH:LAYER ===== */
+
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="title"><span class="dot"></span><span>☄️ 流星雨参数模拟器</span></div>
+  </header>
+  <main>
+    <section class="stage">
+      <canvas id="sky" aria-label="流星雨模拟画布"></canvas>
+      <div class="tip">辐射点决定流星轨迹的反向延长线交点</div>
+    </section>
+    <aside class="side">
+      <section class="panel">
+        <h2>观测统计</h2>
+        <div class="big" id="count">0<small>颗</small></div>
+        <div class="rows">
+          <div class="row"><span>模拟时长</span><span id="clock">0.0 分</span></div>
+          <div class="row"><span>实测速率</span><span id="rate">0 颗/时</span></div>
+          <div class="row"><span>辐射点高度</span><span id="alt">—</span></div>
+          <div class="row"><span>最亮星等</span><span id="mag">—</span></div>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>流星雨与参数</h2>
+        <div class="chips" id="showers"></div>
+        <div id="showerInfo" class="note" style="margin:0 0 10px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);line-height:1.65"></div>
+        <div id="controls"></div>
+        <div class="btns">
+          <button class="act primary" id="play">⏸ 暂停</button>
+          <button class="act" id="save">⬇ 壁纸</button>
+        </div>
+        <div class="btns"><button class="act" id="reset">↺ 重置</button></div>
+        <div class="note">ZHR 指理想条件下（辐射点在天顶、极限星等 6.5）的每小时天顶流量；实际观测值约为 ZHR × sin(辐射点高度)。</div>
+      </section>
+    </aside>
+  </main>
+</div>
+<script>
+(function(){
+  'use strict';
+  var canvas=document.getElementById('sky'), ctx=canvas.getContext('2d');
+  var controlsEl=document.getElementById('controls');
+  var el={count:document.getElementById('count'),clock:document.getElementById('clock'),
+    rate:document.getElementById('rate'),alt:document.getElementById('alt'),mag:document.getElementById('mag')};
+  var SHOWERS={
+    leonids:{
+      name:'🦁 狮子座', zhr:180, radiant:62, velocity:71, brightness:1.4,
+      constellationName:'狮子座 Leo（辐射点：镰刀头部）',
+      parent:'55P/坦普尔-塔特尔彗星', peak:'11月17日前后', color:'110,245,225',
+      desc:'辐射点位于狮子座头部标志性的“镰刀”星群（轩辕十二附近），南方主星为轩辕十四。以 71 km/s 超高速著称，常拖出明亮的蓝绿色电离余迹，约每 33 年还会爆发流星暴雨。',
+      // Normalized offsets around radiant (rx, ry) in units of min(W,H)
+      stars:[
+        {x:0.00,y:0.00,name:'轩辕十二',r:2.4}, // 0: Algieba (near radiant)
+        {x:-0.05,y:-0.07,name:'',r:1.8},      // 1: Adhafera
+        {x:-0.11,y:-0.11,name:'',r:1.7},      // 2: Ras Elased Borealis
+        {x:-0.14,y:-0.06,name:'',r:1.6},      // 3: Ras Elased Australis
+        {x:0.02,y:0.07,name:'',r:1.9},        // 4: Eta Leonis
+        {x:0.03,y:0.15,name:'轩辕十四',r:3.0}, // 5: Regulus (brightest)
+        {x:0.16,y:-0.02,name:'',r:2.0},       // 6: Zosma
+        {x:0.19,y:0.07,name:'',r:1.8},        // 7: Chertan
+        {x:0.28,y:0.04,name:'五帝座一',r:2.6}  // 8: Denebola
+      ],
+      edges:[[3,2],[2,1],[1,0],[0,4],[4,5],[0,6],[6,7],[7,5],[6,8],[7,8]]
+    },
+    perseids:{
+      name:'✨ 英仙座', zhr:110, radiant:58, velocity:59, brightness:1.2,
+      constellationName:'英仙座 Perseus',
+      parent:'109P/斯威夫特-塔特尔彗星', peak:'8月12—13日', color:'140,225,255',
+      desc:'辐射点位于英仙座“天船三”附近，西侧可见著名食变星大陵五。流量稳定且夏夜观测条件极佳，多见亮青色火流星与持久余迹，是北半球最受欢迎的三大流星雨之一。',
+      stars:[
+        {x:0.00,y:0.00,name:'天船三',r:2.6},
+        {x:-0.06,y:-0.09,name:'',r:1.8},
+        {x:0.07,y:0.08,name:'',r:2.0},
+        {x:0.12,y:0.17,name:'',r:1.9},
+        {x:-0.08,y:0.10,name:'大陵五',r:2.5},
+        {x:-0.13,y:0.19,name:'',r:1.7}
+      ],
+      edges:[[1,0],[0,2],[2,3],[0,4],[4,5]]
+    },
+    geminids:{
+      name:'💎 双子座', zhr:130, radiant:68, velocity:35, brightness:1.3,
+      constellationName:'双子座 Gemini',
+      parent:'3200号小行星 法厄同', peak:'12月13—14日', color:'255,218,130',
+      desc:'辐射点靠近双子座头部的亮星北河二与北河三。罕见地由小行星而非彗星碎屑形成，入大气速度偏慢（35 km/s）但亮流星极多，常呈金黄或橙白色划过冬夜长空。',
+      stars:[
+        {x:-0.02,y:-0.03,name:'北河二',r:2.6},
+        {x:0.05,y:0.00,name:'北河三',r:2.8},
+        {x:-0.05,y:0.10,name:'',r:1.9},
+        {x:0.07,y:0.12,name:'',r:1.9},
+        {x:-0.08,y:0.22,name:'',r:2.1},
+        {x:0.09,y:0.23,name:'',r:2.0}
+      ],
+      edges:[[0,1],[0,2],[2,4],[1,3],[3,5],[2,3]]
+    }
+  };
+  var activeShower='leonids';
+  var P={zhr:180, radiant:62, velocity:71, brightness:1.4, speed:1};
+  var stars=[], meteors=[], count=0, simMinutes=0, brightest=99, timeSec=0;
+  var running=true, W=0, H=0, dpr=1, raf=0, last=0;
+  var bgCanvas=document.createElement('canvas'), bgCtx=bgCanvas.getContext('2d');
+  var trailCanvas=document.createElement('canvas'), trailCtx=trailCanvas.getContext('2d');
+  var showersEl=document.getElementById('showers');
+  var infoEl=document.getElementById('showerInfo');
+
+  function renderShowerInfo(){
+    var s=SHOWERS[activeShower];
+    if(!s||!infoEl)return;
+    infoEl.innerHTML='<div style="color:#aef0ff;font-weight:700;margin-bottom:3px">'+s.constellationName+'</div>'
+      +'<div style="color:rgba(255,214,107,.85);margin-bottom:4px">母体：'+s.parent+' · 极大期：'+s.peak+'</div>'
+      +'<div>'+s.desc+'</div>';
+  }
+
+  function buildShowers(){
+    showersEl.innerHTML='';
+    Object.keys(SHOWERS).forEach(function(key){
+      var s=SHOWERS[key], btn=document.createElement('button');
+      btn.type='button';
+      btn.className='chip'+(key===activeShower?' on':'');
+      btn.textContent=s.name;
+      btn.onclick=function(){
+        activeShower=key;
+        P.zhr=s.zhr; P.radiant=s.radiant; P.velocity=s.velocity; P.brightness=s.brightness;
+        buildShowers(); buildControls();
+        for(var b=0;b<5;b++) spawnMeteor();
+      };
+      showersEl.appendChild(btn);
+    });
+    renderShowerInfo();
+  }
+
+  var defs={
+    zhr:{label:'ZHR（天顶流量）',min:5,max:1000,step:5,key:'zhr'},
+    radiant:{label:'辐射点高度 (°)',min:5,max:90,step:1,key:'radiant'},
+    velocity:{label:'流星速度 (km/s)',min:11,max:72,step:1,key:'velocity'},
+    brightness:{label:'亮度指数',min:0.4,max:2.4,step:0.1,key:'brightness'},
+    speed:{label:'模拟倍速',min:0.2,max:6,step:0.2,key:'speed'}
+  };
+
+  function buildControls(){
+    controlsEl.innerHTML='';
+    Object.keys(defs).forEach(function(k){
+      var d=defs[k],row=document.createElement('div');row.className='ctrl';
+      var lab=document.createElement('label'),out=document.createElement('output');
+      out.textContent=P[d.key];lab.appendChild(document.createTextNode(d.label));lab.appendChild(out);row.appendChild(lab);
+      var inp=document.createElement('input');inp.type='range';inp.min=d.min;inp.max=d.max;inp.step=d.step;inp.value=P[d.key];
+      inp.oninput=function(){P[d.key]=Number(inp.value);out.textContent=P[d.key];};
+      row.appendChild(inp);controlsEl.appendChild(row);
+    });
+  }
+
+  function buildStaticBackdrop(){
+    bgCanvas.width=W*dpr; bgCanvas.height=H*dpr;
+    bgCtx.setTransform(dpr,0,0,dpr,0,0);
+
+    // 1. Deep night sky vertical gradient with subtle horizon airglow
+    var g=bgCtx.createLinearGradient(0,0,0,H);
+    g.addColorStop(0,'#02040a');
+    g.addColorStop(0.50,'#050a16');
+    g.addColorStop(0.82,'#091326');
+    g.addColorStop(1,'#0e1b33');
+    bgCtx.fillStyle=g;
+    bgCtx.fillRect(0,0,W,H);
+
+    // 2. Diagonal Milky Way band with organic galactic core & dark dust rift
+    bgCtx.save();
+    bgCtx.translate(W*0.50, H*0.46);
+    bgCtx.rotate(-0.56);
+    var bandLen=Math.hypot(W,H)*1.3;
+    var bandW=Math.min(W,H)*0.48;
+
+    var mw=bgCtx.createLinearGradient(0,-bandW,0,bandW);
+    mw.addColorStop(0,'rgba(20,38,82,0)');
+    mw.addColorStop(0.28,'rgba(38,64,126,0.12)');
+    mw.addColorStop(0.50,'rgba(82,114,185,0.20)');
+    mw.addColorStop(0.72,'rgba(42,66,128,0.12)');
+    mw.addColorStop(1,'rgba(20,38,82,0)');
+    bgCtx.fillStyle=mw;
+    bgCtx.fillRect(-bandLen/2,-bandW,bandLen,bandW*2);
+
+    var nebulae=[
+      {x:-bandLen*0.16,y:-bandW*0.05,r:bandW*0.58,c:'rgba(75,118,210,0.11)'},
+      {x:bandLen*0.04,y:bandW*0.06,r:bandW*0.62,c:'rgba(115,92,195,0.10)'},
+      {x:bandLen*0.18,y:bandW*0.02,r:bandW*0.50,c:'rgba(215,165,115,0.09)'}
+    ];
+    for(var n=0;n<nebulae.length;n++){
+      var nb=nebulae[n];
+      var ng=bgCtx.createRadialGradient(nb.x,nb.y,0,nb.x,nb.y,nb.r);
+      ng.addColorStop(0,nb.c);
+      ng.addColorStop(1,'rgba(0,0,0,0)');
+      bgCtx.fillStyle=ng;
+      bgCtx.beginPath();bgCtx.arc(nb.x,nb.y,nb.r,0,6.284);bgCtx.fill();
+    }
+
+    // Dark dust rift ("Great Rift") cutting through the Milky Way core
+    for(var r=0;r<14;r++){
+      var rx=(r/13-0.5)*bandLen*0.85;
+      var ry=Math.sin(r*0.9)*bandW*0.06;
+      var rr=bandW*(0.16+Math.random()*0.14);
+      var dg=bgCtx.createRadialGradient(rx,ry,0,rx,ry,rr);
+      dg.addColorStop(0,'rgba(4,8,22,0.58)');
+      dg.addColorStop(0.6,'rgba(4,8,22,0.26)');
+      dg.addColorStop(1,'rgba(4,8,22,0)');
+      bgCtx.fillStyle=dg;
+      bgCtx.beginPath();bgCtx.arc(rx,ry,rr,0,6.284);bgCtx.fill();
+    }
+
+    // Dense Milky Way pinpoint star cloud (concentrated along the band)
+    var dustCount=Math.min(4500,Math.max(1600,Math.round(W*H/160)));
+    var dustColors=['255,255,255','205,228,255','255,232,196','185,212,255'];
+    for(var d=0;d<dustCount;d++){
+      var dx=(Math.random()-0.5)*bandLen;
+      var dy=((Math.random()+Math.random()+Math.random())/3-0.5)*bandW*1.45;
+      var da=Math.random()*0.68+0.18;
+      var ds=Math.random()<0.15?1.4:0.9;
+      bgCtx.fillStyle='rgba('+dustColors[d%dustColors.length]+','+da.toFixed(2)+')';
+      bgCtx.fillRect(dx,dy,ds,ds);
+    }
+    bgCtx.restore();
+
+    // 3. Distant mountain & pine silhouette along the bottom horizon
+    bgCtx.save();
+    bgCtx.beginPath();
+    bgCtx.moveTo(0,H);
+    var baseH=H*0.90;
+    var steps=64;
+    for(var s=0;s<=steps;s++){
+      var px=(s/steps)*W;
+      var ridge=Math.sin(s*0.24)*H*0.028+Math.sin(s*0.62+1.2)*H*0.015+Math.cos(s*1.45)*H*0.006;
+      bgCtx.lineTo(px, baseH-Math.abs(ridge));
+    }
+    bgCtx.lineTo(W,H);
+    bgCtx.closePath();
+    var mGrad=bgCtx.createLinearGradient(0,baseH-H*0.05,0,H);
+    mGrad.addColorStop(0,'#040711');
+    mGrad.addColorStop(1,'#010205');
+    bgCtx.fillStyle=mGrad;
+    bgCtx.fill();
+    bgCtx.restore();
+  }
+
+  function resize(){
+    var r=canvas.getBoundingClientRect();
+    dpr=Math.min(window.devicePixelRatio||1,2);
+    W=Math.max(1,Math.round(r.width));H=Math.max(1,Math.round(r.height));
+    canvas.width=W*dpr;canvas.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+    trailCanvas.width=W*dpr;trailCanvas.height=H*dpr;trailCtx.setTransform(dpr,0,0,dpr,0,0);
+    stars=[];
+    var palettes=['255,255,255','190,222,255','255,232,188','170,208,255','255,204,158'];
+    var totalStars=Math.max(280,Math.round(W*H/360));
+    for(var i=0;i<totalStars;i++){
+      var hero=Math.random()<0.10;
+      var spike=hero && Math.random()<0.35;
+      stars.push({
+        x:Math.random()*W,
+        y:Math.random()*H*0.89,
+        r:hero?(Math.random()*1.1+1.5):(Math.random()*1.15+0.45),
+        a:hero?(Math.random()*0.20+0.80):(Math.random()*0.55+0.35),
+        hero:hero,
+        spike:spike,
+        phase:Math.random()*6.28,
+        twinkle:0.8+Math.random()*2.4,
+        col:palettes[Math.floor(Math.random()*palettes.length)]
+      });
+    }
+    buildStaticBackdrop();
+    drawSkyBackdrop(1);
+  }
+
+  function radiantPos(){
+    return { x: W * 0.48, y: H * (1 - P.radiant / 100) };
+  }
+
+  function drawSkyBackdrop(alphaFade){
+    if(alphaFade>=1){
+      trailCtx.clearRect(0,0,W,H);
+    }else{
+      trailCtx.save();
+      trailCtx.globalCompositeOperation='destination-out';
+      trailCtx.fillStyle='rgba(0,0,0,'+alphaFade+')';
+      trailCtx.fillRect(0,0,W,H);
+      trailCtx.restore();
+    }
+
+    ctx.drawImage(bgCanvas,0,0,W,H);
+
+    // Crisp twinkling pinpoint starfield
+    for(var i=0;i<stars.length;i++){
+      var s=stars[i];
+      var tw=0.78+0.22*Math.sin(timeSec*s.twinkle+s.phase);
+      var alpha=s.a*tw;
+      if(s.hero){
+        var sg=ctx.createRadialGradient(s.x,s.y,0,s.x,s.y,s.r*3.2);
+        sg.addColorStop(0,'rgba('+s.col+','+(alpha*0.45).toFixed(3)+')');
+        sg.addColorStop(1,'rgba('+s.col+',0)');
+        ctx.fillStyle=sg;
+        ctx.beginPath();ctx.arc(s.x,s.y,s.r*3.2,0,6.284);ctx.fill();
+      }
+      ctx.fillStyle='rgba('+s.col+','+alpha.toFixed(3)+')';
+      ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,6.284);ctx.fill();
+    }
+
+    // Background reference constellations (planetarium star-map context)
+    var BG_CONSTELLATIONS=[
+      {
+        label:'北斗七星 · 大熊座',
+        ox:0.16, oy:0.20, scale:0.22,
+        stars:[{x:0,y:0},{x:0.22,y:-0.04},{x:0.42,y:0.04},{x:0.62,y:0.14},{x:0.66,y:0.36},{x:0.95,y:0.34},{x:0.98,y:0.10}],
+        edges:[[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,3]]
+      },
+      {
+        label:'猎户座 Orion',
+        ox:0.80, oy:0.56, scale:0.22,
+        stars:[{x:-0.16,y:-0.28},{x:0.18,y:-0.24},{x:-0.08,y:0.00},{x:0.00,y:-0.02},{x:0.08,y:-0.04},{x:-0.15,y:0.26},{x:0.16,y:0.24}],
+        edges:[[0,1],[0,2],[1,4],[2,3],[3,4],[2,5],[4,6],[5,6]]
+      }
+    ];
+    for(var bc=0;bc<BG_CONSTELLATIONS.length;bc++){
+      var c=BG_CONSTELLATIONS[bc], sc=Math.min(W,H)*c.scale, ox=W*c.ox, oy=H*c.oy;
+      ctx.save();
+      ctx.strokeStyle='rgba(135,180,255,0.22)';
+      ctx.lineWidth=1;
+      for(var be=0;be<c.edges.length;be++){
+        var p1=c.stars[c.edges[be][0]], p2=c.stars[c.edges[be][1]];
+        ctx.beginPath();ctx.moveTo(ox+p1.x*sc,oy+p1.y*sc);ctx.lineTo(ox+p2.x*sc,oy+p2.y*sc);ctx.stroke();
+      }
+      ctx.fillStyle='rgba(205,228,255,0.75)';
+      for(var bs=0;bs<c.stars.length;bs++){
+        ctx.beginPath();ctx.arc(ox+c.stars[bs].x*sc,oy+c.stars[bs].y*sc,2.0,0,6.284);ctx.fill();
+      }
+      ctx.font='10px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif';
+      ctx.fillStyle='rgba(155,195,255,0.48)';
+      ctx.fillText(c.label, ox-sc*0.2, oy-sc*0.32);
+      ctx.restore();
+    }
+
+    // Active constellation (subtle star-chart hairline) & Radiant crosshair
+    var sh=SHOWERS[activeShower], rad=radiantPos(), unit=Math.min(W,H)*1.35;
+    if(sh){
+      ctx.save();
+      ctx.lineCap='round';
+      ctx.strokeStyle='rgba(165,205,255,0.34)';
+      ctx.lineWidth=0.9;
+      for(var e=0;e<sh.edges.length;e++){
+        var a=sh.stars[sh.edges[e][0]], b=sh.stars[sh.edges[e][1]];
+        ctx.beginPath();
+        ctx.moveTo(rad.x+a.x*unit, rad.y+a.y*unit);
+        ctx.lineTo(rad.x+b.x*unit, rad.y+b.y*unit);
+        ctx.stroke();
+      }
+
+      ctx.font='10px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif';
+      for(var k=0;k<sh.stars.length;k++){
+        var st=sh.stars[k], sx=rad.x+st.x*unit, sy=rad.y+st.y*unit, sr=st.r*1.05;
+        var stg=ctx.createRadialGradient(sx,sy,0,sx,sy,sr*3.2);
+        stg.addColorStop(0,'rgba(195,230,255,0.55)');
+        stg.addColorStop(1,'rgba(195,230,255,0)');
+        ctx.fillStyle=stg;
+        ctx.beginPath();ctx.arc(sx,sy,sr*3.2,0,6.284);ctx.fill();
+
+        ctx.fillStyle='rgba(240,248,255,0.95)';
+        ctx.beginPath();ctx.arc(sx,sy,sr,0,6.284);ctx.fill();
+        if(st.name){
+          ctx.fillStyle='rgba(185,222,255,0.68)';
+          ctx.fillText(st.name,sx+7,sy+3);
+        }
+      }
+      // Subtle radiant crosshair
+      ctx.strokeStyle='rgba(255,115,140,0.50)';
+      ctx.lineWidth=1;
+      ctx.setLineDash([3,3]);
+      ctx.beginPath();ctx.arc(rad.x,rad.y,10,0,6.284);ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle='rgba(255,150,170,0.72)';
+      ctx.font='11px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif';
+      ctx.fillText('⊕ 辐射点 · '+sh.constellationName, rad.x+14, rad.y-5);
+      ctx.restore();
+    }
+  }
+
+  function spawnMeteor(){
+    var rad=radiantPos();
+    var sh=SHOWERS[activeShower];
+    var col=(sh&&sh.color)?sh.color:'170,235,255';
+    var angle=Math.random()<0.72
+      ? (0.04+Math.random()*0.92)*Math.PI
+      : Math.random()*Math.PI*2;
+    // Meteors appear anywhere across the sky and foreshorten near the radiant
+    var maxSpan=Math.min(W,H)*0.68;
+    var startDist=24+Math.random()*maxSpan;
+    var sx=rad.x+Math.cos(angle)*startDist;
+    var sy=rad.y+Math.sin(angle)*startDist;
+    var persp=Math.min(1.25, 0.35+startDist/(Math.min(W,H)*0.45));
+    var fireball=Math.random()<0.07;
+    var speedPx=(P.velocity/40)*Math.min(W,H)*0.62*persp*(0.8+Math.random()*0.5);
+    var mag=fireball
+      ? Math.floor((-3.8+Math.random()*2.3)*10)/10
+      : Math.floor((Math.random()*4.2-0.4)*10)/10;
+    if(mag<brightest)brightest=mag;
+    var len=Math.min(W,H)*(fireball?0.22+Math.random()*0.18:0.09+Math.random()*0.18)*persp*(P.brightness/1.2);
+    meteors.push({x:sx,y:sy,vx:Math.cos(angle)*speedPx,vy:Math.sin(angle)*speedPx,
+      life:1, len:len, mag:mag, fireball:fireball, col:col,
+      width:fireball?Math.max(1.8,2.6-mag*0.2):Math.max(0.7,1.6-mag*0.2)});
+    count++;
+  }
+
+  function step(dt){
+    if(!Number.isFinite(dt)||dt<0) dt=0;
+    if(!Number.isFinite(simMinutes)) simMinutes=0;
+    var perSec=(P.zhr/14)*Math.max(0.15,Math.sin(P.radiant*Math.PI/180))*P.speed;
+    simMinutes+=dt/60*P.speed;
+    var expected=perSec*dt;
+    var n=Math.floor(expected)+(Math.random()<(expected%1)?1:0);
+    for(var i=0;i<Math.min(n,60);i++)spawnMeteor();
+    for(var j=meteors.length-1;j>=0;j--){
+      var m=meteors[j];
+      m.x+=m.vx*dt;m.y+=m.vy*dt;m.life-=dt*(0.85+P.velocity/110);
+      if(m.life<=0||m.x<-W||m.x>2*W||m.y<-H||m.y>2*H)meteors.splice(j,1);
+    }
+  }
+
+  function draw(){
+    drawSkyBackdrop(0.24);
+    for(var i=0;i<meteors.length;i++){
+      var m=meteors[i], life=Math.max(0,m.life);
+      // Smooth ablation brightness curve (fades in quickly, peaks, then fades out)
+      var alpha=Math.sin(Math.min(1,life)*Math.PI);
+      var spd=Math.max(1,Math.hypot(m.vx,m.vy));
+      var tx=m.x-m.vx*(m.len/spd);
+      var ty=m.y-m.vy*(m.len/spd);
+
+      // Crisp incandescent streak
+      var grad=trailCtx.createLinearGradient(tx,ty,m.x,m.y);
+      grad.addColorStop(0,'rgba('+m.col+',0)');
+      grad.addColorStop(0.50,'rgba('+m.col+','+(alpha*0.45).toFixed(3)+')');
+      grad.addColorStop(0.88,'rgba(255,255,255,'+(alpha*0.92).toFixed(3)+')');
+      grad.addColorStop(1,'rgba(255,255,255,'+alpha.toFixed(3)+')');
+      trailCtx.strokeStyle=grad;
+      trailCtx.lineWidth=m.width;
+      trailCtx.lineCap='round';
+      trailCtx.beginPath();trailCtx.moveTo(tx,ty);trailCtx.lineTo(m.x,m.y);trailCtx.stroke();
+
+      // Tiny pinpoint head glow only for bright fireballs
+      if(m.fireball){
+        var headR=m.width*2.6;
+        var hg=trailCtx.createRadialGradient(m.x,m.y,0,m.x,m.y,headR);
+        hg.addColorStop(0,'rgba(255,255,255,'+(alpha*0.85).toFixed(3)+')');
+        hg.addColorStop(0.45,'rgba('+m.col+','+(alpha*0.40).toFixed(3)+')');
+        hg.addColorStop(1,'rgba('+m.col+',0)');
+        trailCtx.fillStyle=hg;
+        trailCtx.beginPath();trailCtx.arc(m.x,m.y,headR,0,6.284);trailCtx.fill();
+      }
+    }
+    ctx.save();
+    ctx.globalCompositeOperation='lighter';
+    ctx.drawImage(trailCanvas,0,0,W,H);
+    ctx.restore();
+  }
+
+  function updateUi(){
+    el.count.innerHTML=count+'<small>颗</small>';
+    el.clock.textContent=simMinutes.toFixed(1)+' 分';
+    el.rate.textContent=simMinutes>0?Math.round(count/simMinutes*60)+' 颗/时':'0 颗/时';
+    el.alt.textContent=P.radiant+'°';
+    el.mag.textContent=brightest===99?'—':brightest.toFixed(1)+' 等';
+  }
+
+  function loop(now){
+    raf=requestAnimationFrame(loop);
+    if(!running)return;
+    if(typeof now!=='number'||!Number.isFinite(now))return;
+    if(!last)last=now;
+    var dt=Math.min(Math.max(0,(now-last)/1000),0.1);last=now;
+    timeSec+=dt;
+    step(dt);draw();updateUi();
+  }
+
+  document.getElementById('play').onclick=function(){running=!running;this.textContent=running?'⏸ 暂停':'▶ 继续';last=0;};
+  document.getElementById('reset').onclick=function(){meteors=[];count=0;simMinutes=0;brightest=99;drawSkyBackdrop(1);updateUi();};
+  document.getElementById('save').onclick=function(){var a=document.createElement('a');
+    a.download='meteor-'+Date.now()+'.png';a.href=canvas.toDataURL('image/png');a.click();};
+  window.addEventListener('resize',resize);
+  buildShowers();buildControls();resize();
+  for(var initM=0;initM<6;initM++) spawnMeteor();
+  updateUi();
+  raf=requestAnimationFrame(loop);
+})();
+</script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<!-- POLISH:JS:START -->
+<script>
+(function(){
+  'use strict';
+  if(window.__polishReady)return;
+  window.__polishReady=true;
+  var st=document.createElement('style');
+  st.textContent='@keyframes pl-ripple{to{transform:scale(1);opacity:0}}';
+  document.head.appendChild(st);
+  document.addEventListener('pointerdown',function(e){
+    var t=e.target&&e.target.closest?e.target.closest('.act.primary,.chip,.reagent,.tabs button'):null;
+    if(!t)return;
+    var rect=t.getBoundingClientRect();
+    var size=Math.max(rect.width,rect.height)*2.4;
+    var r=document.createElement('span');
+    r.style.cssText='position:absolute;border-radius:50%;pointer-events:none;background:rgba(255,255,255,.30);transform:scale(0);animation:pl-ripple .55s ease-out forwards;z-index:0';
+    r.style.width=size+'px';r.style.height=size+'px';
+    r.style.left=(e.clientX-rect.left-size/2)+'px';
+    r.style.top=(e.clientY-rect.top-size/2)+'px';
+    if(getComputedStyle(t).position==='static')t.style.position='relative';
+    var prev=t.style.overflow;
+    t.style.overflow='hidden';
+    t.appendChild(r);
+    setTimeout(function(){if(r.parentNode)r.parentNode.removeChild(r);t.style.overflow=prev;},620);
+  });
+})();
+</script>
+<!-- POLISH:JS:END -->
+
+</body>
+</html>

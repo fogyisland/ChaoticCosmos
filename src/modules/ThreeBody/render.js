@@ -3,8 +3,10 @@ import * as THREE from 'three';
 import { createSceneHost } from '../_shared/sceneHost.js';
 import { attachOrbitControls } from '../_shared/orbitControls.js';
 import { createNameSprite } from '../_shared/nameSprite.js';
+import { createStarfieldCubeMap } from '../Interstellar/shared/starfield.js';
 
-const TRAIL_POINTS = 120000;
+const TRAIL_POINTS = 20000;
+const MIN_TRAIL_DIST2 = 1.5;
 const BODIES = 4;
 const STARS = 3; // StarA, StarB, StarC
 
@@ -47,7 +49,8 @@ function pickGeom(set, r) {
 
 export function createThreeBodyRenderer(hostEl) {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#0b0b10');
+  const starfield = createStarfieldCubeMap(256);
+  scene.background = starfield;
   const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 4000);
   camera.position.set(CAMERA_POSITION[0], CAMERA_POSITION[1], CAMERA_POSITION[2]);
 
@@ -100,31 +103,73 @@ export function createThreeBodyRenderer(hostEl) {
   );
   scene.add(refSphereShell);
 
-  // Stars 0..2: emissive material with the body's color, halo at 1.3×.
+  // Stars 0..2: procedural plasma convection shader + Fresnel corona halo.
+  const STAR_VERT = /* glsl */ `
+    varying vec3 vNormal;
+    varying vec3 vViewDir;
+    varying vec3 vLocalPos;
+    void main() {
+      vLocalPos = normalize(position);
+      vNormal = normalize(normalMatrix * normal);
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      vViewDir = normalize(-mv.xyz);
+      gl_Position = projectionMatrix * mv;
+    }
+  `;
+  const STAR_FRAG = /* glsl */ `
+    uniform vec3 uColor;
+    uniform float uTime;
+    uniform float uPhase;
+    varying vec3 vNormal;
+    varying vec3 vViewDir;
+    varying vec3 vLocalPos;
+
+    float cellNoise(vec3 p, float t) {
+      float n = sin(p.x * 6.0 + t + sin(p.y * 5.2 - t * 0.7))
+              + cos(p.y * 6.4 - t * 0.8 + sin(p.z * 5.8 + t * 0.9)) * 0.85
+              + sin(p.z * 7.1 + t * 0.6 + cos(p.x * 4.9 - t * 0.5)) * 0.7;
+      return n / 2.55;
+    }
+
+    void main() {
+      float ndv = max(0.0, dot(normalize(vNormal), normalize(vViewDir)));
+      float gran = smoothstep(-0.35, 0.75, cellNoise(vLocalPos, uTime * 1.1 + uPhase));
+      vec3 hot = mix(uColor * 0.75, vec3(1.0, 0.96, 0.88), gran * 0.65);
+      float rim = pow(1.0 - ndv, 2.0);
+      vec3 col = hot * (0.85 + 0.35 * gran) + uColor * rim * 0.9;
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `;
+
+  const starShaderMats = [];
   for (let i = 0; i < STARS; i++) {
     const color = bodyColors[i];
     const r = starRadii[i];
     const geomSet = i === 2 ? STAR_C_GEOM_SET : STAR_A_GEOM_SET;
     const geomR = pickGeom(geomSet, r);
+    const sMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: { value: new THREE.Color(color) },
+        uTime: { value: 0 },
+        uPhase: { value: i * 2.1 },
+      },
+      vertexShader: STAR_VERT,
+      fragmentShader: STAR_FRAG,
+    });
+    starShaderMats.push(sMat);
     const m = new THREE.Mesh(
       new THREE.SphereGeometry(geomR, 32, 24),
-      new THREE.MeshStandardMaterial({
-        color,
-        emissive: color,
-        emissiveIntensity: 0.6,
-        roughness: 0.3,
-        metalness: 0.0,
-      }),
+      sMat,
     );
     scene.add(m);
     bodyMeshes.push(m);
 
     const halo = new THREE.Mesh(
-      new THREE.SphereGeometry(geomR * 1.3, 24, 16),
+      new THREE.SphereGeometry(geomR * 1.65, 24, 16),
       new THREE.MeshBasicMaterial({
         color,
         transparent: true,
-        opacity: 0.35,
+        opacity: 0.28,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       }),
@@ -132,6 +177,25 @@ export function createThreeBodyRenderer(hostEl) {
     scene.add(halo);
     haloMeshes.push(halo);
   }
+
+  // Faint dynamic triangle connecting the 3 stars to highlight instantaneous geometry
+  const triPos = new Float32Array(9);
+  const triGeo = new THREE.BufferGeometry();
+  const triAttr = new THREE.BufferAttribute(triPos, 3);
+  triAttr.setUsage(THREE.DynamicDrawUsage);
+  triGeo.setAttribute('position', triAttr);
+  const triLine = new THREE.LineLoop(
+    triGeo,
+    new THREE.LineBasicMaterial({
+      color: 0xff8fa3,
+      transparent: true,
+      opacity: 0.22,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  triLine.frustumCulled = false;
+  scene.add(triLine);
 
   // Planet: small green sphere with a tight, brighter halo.
   const planetMesh = new THREE.Mesh(
@@ -159,31 +223,81 @@ export function createThreeBodyRenderer(hostEl) {
   scene.add(planetHalo);
   haloMeshes.push(planetHalo);
 
-  // Trail buffer — 4 bodies, warm star trails + bright cyan-green planet.
-  const trailGeo = new THREE.BufferGeometry();
-  const positions = new Float32Array(TRAIL_POINTS * BODIES * 3);
-  const colors = new Float32Array(TRAIL_POINTS * BODIES * 3);
-  for (let b = 0; b < BODIES; b++) {
-    const c = new THREE.Color(trailColors[b]);
-    for (let i = 0; i < TRAIL_POINTS; i++) {
-      colors[(b * TRAIL_POINTS + i) * 3 + 0] = c.r;
-      colors[(b * TRAIL_POINTS + i) * 3 + 1] = c.g;
-      colors[(b * TRAIL_POINTS + i) * 3 + 2] = c.b;
+  // Trail buffers — 4 per-body circular point clouds with drawRange + age fade.
+  // Eliminates 480k-vertex full-buffer uploads and (0,0,0) origin artifacts.
+  const indexAttrArray = new Float32Array(TRAIL_POINTS);
+  for (let i = 0; i < TRAIL_POINTS; i++) indexAttrArray[i] = i;
+  const sharedIndexAttr = new THREE.BufferAttribute(indexAttrArray, 1);
+
+  const TRAIL_VERT = `
+    attribute float aIndex;
+    uniform float uWriteIdx;
+    uniform float uCount;
+    uniform float uMaxPoints;
+    uniform float uDpr;
+    varying float vLife;
+    void main() {
+      float age = mod(uWriteIdx - 1.0 - aIndex + uMaxPoints, uMaxPoints);
+      float denom = max(1.0, uCount - 1.0);
+      vLife = clamp(1.0 - age / denom, 0.0, 1.0);
+      vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+      gl_Position = projectionMatrix * mvPosition;
+      gl_PointSize = clamp((1.2 + 2.2 * vLife) * uDpr * (320.0 / max(1.0, -mvPosition.z)), 1.0, 6.0);
     }
-  }
-  trailGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  trailGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  const trailMat = new THREE.PointsMaterial({
-    size: 1.0,
-    sizeAttenuation: true,
-    vertexColors: true,
-    transparent: true,
-    opacity: 0.85,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
+  `;
+  const TRAIL_FRAG = `
+    uniform vec3 uColor;
+    varying float vLife;
+    void main() {
+      vec2 c = gl_PointCoord - vec2(0.5);
+      float d2 = dot(c, c);
+      if (d2 > 0.25) discard;
+      float soft = smoothstep(0.25, 0.04, d2);
+      float alpha = (0.06 + 0.84 * vLife * vLife) * soft;
+      gl_FragColor = vec4(uColor, alpha);
+    }
+  `;
+
+  const trailState = Array.from({ length: BODIES }, (_, b) => {
+    const positions = new Float32Array(TRAIL_POINTS * 3);
+    const geo = new THREE.BufferGeometry();
+    const posAttr = new THREE.BufferAttribute(positions, 3);
+    posAttr.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('position', posAttr);
+    geo.setAttribute('aIndex', sharedIndexAttr);
+    geo.setDrawRange(0, 0);
+
+    const mat = new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: { value: new THREE.Color(trailColors[b]) },
+        uWriteIdx: { value: 0 },
+        uCount: { value: 0 },
+        uMaxPoints: { value: TRAIL_POINTS },
+        uDpr: { value: Math.min(window.devicePixelRatio || 1, 2) },
+      },
+      vertexShader: TRAIL_VERT,
+      fragmentShader: TRAIL_FRAG,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const points = new THREE.Points(geo, mat);
+    points.frustumCulled = false;
+    scene.add(points);
+    return {
+      positions,
+      posAttr,
+      geo,
+      mat,
+      points,
+      writeIdx: 0,
+      count: 0,
+      hasLast: false,
+      lastX: 0,
+      lastY: 0,
+      lastZ: 0,
+    };
   });
-  const trailPoints = new THREE.Points(trailGeo, trailMat);
-  scene.add(trailPoints);
 
   // Star-size setter. which: 0=StarA, 1=StarB, 2=StarC. Recreates both
   // the body geometry and the matching halo (halo is 1.3× the body
@@ -198,7 +312,7 @@ export function createThreeBodyRenderer(hostEl) {
     bodyMeshes[which].geometry.dispose();
     bodyMeshes[which].geometry = new THREE.SphereGeometry(geomR, 32, 24);
     haloMeshes[which].geometry.dispose();
-    haloMeshes[which].geometry = new THREE.SphereGeometry(geomR * 1.3, 24, 16);
+    haloMeshes[which].geometry = new THREE.SphereGeometry(geomR * 1.65, 24, 16);
   }
 
   // Teaching annotation — body legend at the TOP, horizontal strip. The
@@ -234,7 +348,6 @@ export function createThreeBodyRenderer(hostEl) {
   `;
   hostEl.appendChild(annotation);
 
-  let writeIdx = 0;
   let speed = 1;
   let burnStart = performance.now();
   // Different phase per star so they pulse out of sync — like three
@@ -269,13 +382,31 @@ export function createThreeBodyRenderer(hostEl) {
   function pushTrails(bodies) {
     // bodies: array of 4 [x,y,z] — [StarA, StarB, StarC, Planet]
     for (let b = 0; b < BODIES; b++) {
-      const off = (b * TRAIL_POINTS + writeIdx) * 3;
-      positions[off + 0] = bodies[b][0];
-      positions[off + 1] = bodies[b][1];
-      positions[off + 2] = bodies[b][2];
+      const st = trailState[b];
+      const x = bodies[b][0];
+      const y = bodies[b][1];
+      const z = bodies[b][2];
+      if (st.hasLast) {
+        const dx = x - st.lastX;
+        const dy = y - st.lastY;
+        const dz = z - st.lastZ;
+        if (dx * dx + dy * dy + dz * dz < MIN_TRAIL_DIST2) continue;
+      }
+      const off = st.writeIdx * 3;
+      st.positions[off + 0] = x;
+      st.positions[off + 1] = y;
+      st.positions[off + 2] = z;
+      st.lastX = x;
+      st.lastY = y;
+      st.lastZ = z;
+      st.hasLast = true;
+      st.writeIdx = (st.writeIdx + 1) % TRAIL_POINTS;
+      if (st.count < TRAIL_POINTS) st.count++;
+      st.geo.setDrawRange(0, st.count);
+      st.mat.uniforms.uWriteIdx.value = st.writeIdx;
+      st.mat.uniforms.uCount.value = st.count;
+      st.posAttr.needsUpdate = true;
     }
-    writeIdx = (writeIdx + 1) % TRAIL_POINTS;
-    trailGeo.attributes.position.needsUpdate = true;
   }
 
   function setBodies(bodies) {
@@ -283,18 +414,30 @@ export function createThreeBodyRenderer(hostEl) {
     for (let i = 0; i < BODIES; i++) {
       bodyMeshes[i].position.set(bodies[i][0], bodies[i][1], bodies[i][2]);
       haloMeshes[i].position.set(bodies[i][0], bodies[i][1], bodies[i][2]);
+      if (i < 3) {
+        triPos[i * 3 + 0] = bodies[i][0];
+        triPos[i * 3 + 1] = bodies[i][1];
+        triPos[i * 3 + 2] = bodies[i][2];
+      }
       if (showBodyNames) {
         // Float label a fixed gap above each body. +6 reads as "just
         // above" for both 8-unit stars and the 3-unit planet.
         bodyLabels[i].position.set(bodies[i][0], bodies[i][1] + starRadii[i] + 6, bodies[i][2]);
       }
     }
+    triAttr.needsUpdate = true;
   }
 
   function reset() {
-    positions.fill(0);
-    trailGeo.attributes.position.needsUpdate = true;
-    writeIdx = 0;
+    for (let b = 0; b < BODIES; b++) {
+      const st = trailState[b];
+      st.writeIdx = 0;
+      st.count = 0;
+      st.hasLast = false;
+      st.geo.setDrawRange(0, 0);
+      st.mat.uniforms.uWriteIdx.value = 0;
+      st.mat.uniforms.uCount.value = 0;
+    }
   }
 
   function setSpeed(v) {
@@ -311,8 +454,7 @@ export function createThreeBodyRenderer(hostEl) {
     for (let i = 0; i < STARS; i++) {
       const phase = burnPhases[i];
       const slow = Math.sin(t * 1.3 + phase);
-      const fast = Math.sin(t * 4.7 + phase * 2.1);
-      bodyMeshes[i].material.emissiveIntensity = 0.55 + 0.18 * slow + 0.07 * fast;
+      starShaderMats[i].uniforms.uTime.value = t;
       haloMeshes[i].material.opacity = BURN_HALO_BASE + BURN_HALO_AMP * slow;
     }
     controls.update();
@@ -321,8 +463,10 @@ export function createThreeBodyRenderer(hostEl) {
 
   function dispose() {
     host.dispose();
-    trailGeo.dispose();
-    trailMat.dispose();
+    for (const st of trailState) {
+      st.geo.dispose();
+      st.mat.dispose();
+    }
     bodyMeshes.forEach((m) => {
       m.geometry.dispose();
       m.material.dispose();
@@ -331,6 +475,10 @@ export function createThreeBodyRenderer(hostEl) {
       h.geometry.dispose();
       h.material.dispose();
     });
+    triGeo.dispose();
+    triLine.material.dispose();
+    if (scene.background === starfield) scene.background = null;
+    starfield.dispose?.();
     refSphereWire.geometry.dispose();
     refSphereWire.material.dispose();
     refSphereShell.geometry.dispose();

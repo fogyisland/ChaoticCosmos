@@ -251,7 +251,7 @@ export async function createBody({ scene, camera, renderer }) {
       orb.sprite.userData.texture.dispose();
       // label 是 sprite 的子节点,dispose 单独走
       for (const child of orb.sprite.children) {
-        child.material?.dispose?.();
+        child.material?.map?.dispose?.(); child.material?.dispose?.();
       }
     }
     // 双星系统:伴星在 scene,edmunds 是伴星子节点 —— 跟 wormhole
@@ -260,11 +260,11 @@ export async function createBody({ scene, camera, renderer }) {
     companionSprite.material.dispose();
     companionSprite.userData.texture.dispose();
     for (const child of [...companionSprite.children]) {
-      child.material?.dispose?.();
+      child.material?.map?.dispose?.(); child.material?.dispose?.();
       child.userData?.texture?.dispose?.();
       // edmunds sprite 自身 + 它的 label 子节点
       for (const grandchild of [...child.children]) {
-        grandchild.material?.dispose?.();
+        grandchild.material?.map?.dispose?.(); child.material?.dispose?.();
         grandchild.userData?.texture?.dispose?.();
       }
     }

@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>居家微气候 · 日照与隔热</title>
+<style>
+  :root{--bg:#0b0b10;--panel:rgba(20,20,26,.72);--border:rgba(255,255,255,.1);
+    --text:#e7e7ea;--muted:rgba(231,231,234,.55);--red:#ff2442;--pink:#ff5b7c;--green:#7fe5a0;--amber:#ffd66b;--blue:#5dade2}
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden}
+  .app{position:relative;display:flex;flex-direction:column;height:100%;padding:10px;gap:8px}
+  header{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+  .title{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;white-space:nowrap}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--red);animation:pulse 2.4s infinite}
+  @keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 10px var(--red)}50%{opacity:.35;box-shadow:0 0 3px var(--red)}}
+  main{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:8px}
+  .panel{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:13px;overflow-y:auto}
+  .panel h2{margin:0 0 9px;font-size:10px;letter-spacing:.12em;color:var(--muted);font-weight:600}
+  #chart{display:block;width:100%;height:250px;border-radius:10px;background:rgba(0,0,0,.2)}
+  .ctrl{margin-top:11px}.ctrl:first-of-type{margin-top:0}
+  .ctrl label{display:flex;justify-content:space-between;font-size:11px;margin-bottom:5px;color:rgba(231,231,234,.82)}
+  .ctrl label output{color:var(--pink);font-family:ui-monospace,Menlo,monospace}
+  input[type=range]{width:100%;height:16px;margin:0;accent-color:var(--red);-webkit-appearance:none;appearance:none;background:transparent;cursor:pointer}
+  input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:9px;background:rgba(255,255,255,.16)}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;margin-top:-5px;border-radius:50%;background:var(--red)}
+  input[type=range]::-moz-range-track{height:3px;border-radius:9px;background:rgba(255,255,255,.16)}
+  input[type=range]::-moz-range-thumb{width:13px;height:13px;border:none;border-radius:50%;background:var(--red)}
+  select{width:100%;padding:7px 8px;border-radius:9px;background:rgba(255,255,255,.08);color:var(--text);border:1px solid var(--border);font-size:11px}
+  .rows{margin-top:11px;border-top:1px solid var(--border);padding-top:9px;display:flex;flex-direction:column;gap:6px}
+  .row{display:flex;justify-content:space-between;font:500 11px/1.5 ui-monospace,Menlo,monospace}
+  .row span:first-child{color:var(--muted)}
+  .plants{margin-top:11px;border-top:1px solid var(--border);padding-top:9px}
+  .plant{padding:7px 9px;border-radius:9px;background:rgba(127,229,160,.08);border:1px solid rgba(127,229,160,.25);
+    color:var(--green);font-size:11px;margin-bottom:5px;line-height:1.5}
+  .curtain{display:flex;justify-content:space-between;padding:6px 0;font:11px/1.5 ui-monospace,Menlo,monospace;border-bottom:1px solid rgba(255,255,255,.06)}
+  .note{font:10px/1.7 ui-monospace,Menlo,monospace;color:var(--muted);margin-top:9px}
+  @media(max-width:767px){.app{padding:6px;gap:6px}main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(220px,1fr) auto}}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/* ===== POLISH:LAYER (auto-injected by scripts/polish.mjs) ===== */
+:root{
+  --pl-accent:#ff2d55;
+  --pl-accent-2:#7c5cff;
+  --pl-cyan:#39e0ff;
+  --pl-shadow:0 22px 60px -30px rgba(0,0,0,.95);
+}
+html{scrollbar-color:rgba(255,255,255,.18) transparent}
+body::after{
+  content:"";
+  position:fixed;
+  inset:-25%;
+  z-index:0;
+  pointer-events:none;
+  background:
+    radial-gradient(ellipse 38% 30% at 14% 6%, rgba(124,92,255,.20), transparent 72%),
+    radial-gradient(ellipse 32% 28% at 86% 94%, rgba(57,224,255,.13), transparent 72%),
+    radial-gradient(ellipse 26% 22% at 72% 8%, rgba(255,45,85,.12), transparent 72%);
+  animation:pl-aurora 26s ease-in-out infinite alternate;
+}
+@keyframes pl-aurora{
+  from{transform:translate3d(-2%,-1%,0) scale(1)}
+  to{transform:translate3d(2%,1.5%,0) scale(1.1)}
+}
+.app{position:relative;z-index:1;isolation:isolate;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+html,body{overscroll-behavior-y:contain;-webkit-tap-highlight-color:transparent}
+button,input[type=range],.chip,.reagent,.act,.freq,.letter,.tabs button{touch-action:manipulation}
+
+/* Elevated glass surfaces with gradient hairline */
+.panel{
+  position:relative;
+  background:
+    linear-gradient(158deg, rgba(255,255,255,.07), rgba(255,255,255,.012) 46%),
+    rgba(15,15,23,.76);
+  border:1px solid rgba(255,255,255,.11);
+  box-shadow:var(--pl-shadow), inset 0 1px 0 rgba(255,255,255,.07);
+  -webkit-backdrop-filter:blur(16px) saturate(150%);
+  backdrop-filter:blur(16px) saturate(150%);
+}
+.panel::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  border-radius:inherit;
+  padding:1px;
+  pointer-events:none;
+  opacity:.75;
+  background:linear-gradient(135deg,rgba(255,255,255,.18),transparent 28%,transparent 72%,rgba(124,92,255,.20));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;
+  mask-composite:exclude;
+}
+
+/* Section headings with accent rail */
+.panel h2,.panel h1{position:relative;padding-left:12px;color:#f2f3f8;font-weight:700}
+.panel h2::before{
+  content:"";
+  position:absolute;
+  left:0;
+  top:50%;
+  transform:translateY(-50%);
+  width:3px;
+  height:13px;
+  border-radius:3px;
+  background:linear-gradient(180deg,var(--pl-accent),var(--pl-accent-2));
+  box-shadow:0 0 12px rgba(255,45,85,.55);
+}
+
+/* Tactile controls */
+.chip,.reagent,.act,.freq,.letter,.tabs button,.cell,.target{
+  transition:transform .2s cubic-bezier(.2,.9,.25,1.3),box-shadow .2s,border-color .2s,background .2s,opacity .2s;
+  cursor:pointer;
+}
+.chip:hover,.reagent:hover,.act:hover,.freq:hover,.letter:hover,.tabs button:hover{
+  transform:translateY(-2px);
+  box-shadow:0 12px 24px -12px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.16);
+}
+.chip:active,.reagent:active,.act:active,.freq:active,.letter:active,.tabs button:active{transform:scale(.94)}
+.act.primary,.chip.on,.reagent.on,.freq.on,.letter.on,.tabs button.active{
+  box-shadow:0 10px 26px -12px rgba(255,45,85,.9),0 0 0 1px rgba(255,255,255,.12),inset 0 1px 0 rgba(255,255,255,.25);
+}
+input[type=range]::-webkit-slider-thumb{
+  box-shadow:0 0 0 4px rgba(255,45,85,.15),0 0 16px rgba(255,45,85,.6)!important;
+}
+input[type=range]::-moz-range-thumb{
+  box-shadow:0 0 0 4px rgba(255,45,85,.15),0 0 16px rgba(255,45,85,.6)!important;
+}
+
+/* Numeric display glow */
+.big,.pi-value,.freq-big,.score b,.name{font-variant-numeric:tabular-nums;text-shadow:0 0 30px rgba(124,92,255,.38)}
+
+/* Accessible focus + refined scrollbar */
+:focus-visible{outline:2px solid var(--pl-cyan)!important;outline-offset:3px!important}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:99px}
+::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.30)}
+
+/* Entrance choreography */
+@keyframes pl-rise{from{opacity:0;transform:translateY(16px) scale(.99)}to{opacity:1;transform:none}}
+header,.tabs,.panel{animation:pl-rise .55s cubic-bezier(.2,.8,.2,1) both}
+.panel:nth-of-type(2){animation-delay:.07s}
+.panel:nth-of-type(3){animation-delay:.13s}
+
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+/* ===== END POLISH:LAYER ===== */
+
+</style>
+</head>
+<body>
+<div class="app">
+  <header><div class="title"><span class="dot"></span><span>🏠 居家微气候 · 日照轨迹</span></div></header>
+  <main>
+    <section class="panel"><h2>全年日照轨迹（方位 × 高度角）</h2><canvas id="chart"></canvas>
+      <div class="note">曲线为太阳在天空中的路径。阴影带表示被前方建筑遮挡的时段（按楼层估算）。</div></section>
+    <aside class="panel">
+      <h2>参数</h2>
+      <div class="ctrl"><label>朝向</label><select id="facing">
+        <option value="S">正南</option><option value="SE">东南</option><option value="E">正东</option>
+        <option value="SW">西南</option><option value="W">正西</option><option value="N">正北</option></select></div>
+      <div class="ctrl"><label>纬度 (°)<output id="o_lat">31</output></label><input type="range" id="lat" min="5" max="55" step="1" value="31"></div>
+      <div class="ctrl"><label>楼层<output id="o_floor">8</output></label><input type="range" id="floor" min="1" max="40" step="1" value="8"></div>
+      <div class="ctrl"><label>月份<output id="o_month">6</output></label><input type="range" id="month" min="1" max="12" step="1" value="6"></div>
+      <div class="rows">
+        <div class="row"><span>日出 / 日落</span><span id="sunrise">—</span></div>
+        <div class="row"><span>有效直射时长</span><span id="hours">—</span></div>
+        <div class="row"><span>正午太阳高度</span><span id="noon">—</span></div>
+      </div>
+      <div class="plants"><h2>适合植物</h2><div id="plants"></div></div>
+      <div style="margin-top:11px;border-top:1px solid var(--border);padding-top:9px">
+        <h2>窗帘隔热 / 遮光</h2>
+        <div class="curtain"><span>纱帘</span><span style="color:var(--green)">隔热 20% · 遮光 30%</span></div>
+        <div class="curtain"><span>普通布帘</span><span style="color:var(--amber)">隔热 45% · 遮光 70%</span></div>
+        <div class="curtain"><span>遮光帘</span><span style="color:var(--green)">隔热 65% · 遮光 99%</span></div>
+        <div class="curtain"><span>铝百叶</span><span style="color:var(--green)">隔热 55% · 遮光 85%</span></div>
+      </div>
+    </aside>
+  </main>
+</div>
+<script>
+(function(){
+  'use strict';
+  var canvas=document.getElementById('chart'),ctx=canvas.getContext('2d');
+  var el={lat:document.getElementById('lat'),floor:document.getElementById('floor'),month:document.getElementById('month'),
+    facing:document.getElementById('facing')};
+  var out={lat:document.getElementById('o_lat'),floor:document.getElementById('o_floor'),month:document.getElementById('o_month'),
+    sunrise:document.getElementById('sunrise'),hours:document.getElementById('hours'),noon:document.getElementById('noon'),
+    plants:document.getElementById('plants')};
+  var FACING={S:180,SE:135,E:90,SW:225,W:270,N:0};
+
+  function solar(hour,lat,month){
+    // Declination (Cooper equation) and hour angle.
+    var day=15+30*(month-1);
+    var decl=23.45*Math.sin((360/365)*(284+day)*Math.PI/180);
+    var H=(hour-12)*15;
+    var latR=lat*Math.PI/180, dR=decl*Math.PI/180, hR=H*Math.PI/180;
+    var sinAlt=Math.sin(latR)*Math.sin(dR)+Math.cos(latR)*Math.cos(dR)*Math.cos(hR);
+    var alt=Math.asin(Math.max(-1,Math.min(1,sinAlt)))*180/Math.PI;
+    var cosAz=(Math.sin(dR)-Math.sin(latR)*sinAlt)/(Math.cos(latR)*Math.max(0.0001,Math.cos(alt*Math.PI/180)));
+    var az=Math.acos(Math.max(-1,Math.min(1,cosAz)))*180/Math.PI;
+    if(hour>12)az=360-az;
+    return {alt:alt,az:az};
+  }
+
+  function draw(){
+    var lat=Number(el.lat.value),floor=Number(el.floor.value),month=Number(el.month.value);
+    out.lat.textContent=lat;out.floor.textContent=floor;out.month.textContent=month;
+    var dpr=Math.min(window.devicePixelRatio||1,2),r=canvas.getBoundingClientRect();
+    canvas.width=r.width*dpr;canvas.height=r.height*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+    var w=r.width,h=r.height;ctx.clearRect(0,0,w,h);
+    var pad=34, cw=w-pad*2, ch=h-pad*2;
+    // Grid: x=hour 4..20, y=altitude 0..90
+    ctx.strokeStyle='rgba(255,255,255,.08)';ctx.lineWidth=1;
+    for(var a=0;a<=90;a+=15){var y=pad+ch-(a/90)*ch;ctx.beginPath();ctx.moveTo(pad,y);ctx.lineTo(w-pad,y);ctx.stroke();}
+    for(var hr=4;hr<=20;hr+=2){var x=pad+(hr-4)/16*cw;ctx.beginPath();ctx.moveTo(x,pad);ctx.lineTo(x,h-pad);ctx.stroke();
+      ctx.fillStyle='rgba(255,255,255,.35)';ctx.font='9px ui-monospace,monospace';ctx.fillText(hr+':00',x-10,h-8);}
+    // Obstacle shadow band: low floors lose early/late sun.
+    var shadowHours=Math.max(0,(12-floor)*0.18);
+    ctx.fillStyle='rgba(93,173,226,.10)';
+    ctx.fillRect(pad,pad,shadowHours/16*cw,ch);
+    ctx.fillRect(w-pad-shadowHours/16*cw,pad,shadowHours/16*cw,ch);
+    // Sun path.
+    ctx.beginPath();
+    var sunHours=[];
+    for(var i=0;i<=320;i++){
+      var hour=4+i/320*16, s=solar(hour,lat,month);
+      if(s.alt<=0)continue;
+      var x=pad+(hour-4)/16*cw, y=pad+ch-(s.alt/90)*ch;
+      if(!sunHours.length){ctx.moveTo(x,y);sunHours.push(hour);}else ctx.lineTo(x,y);
+    }
+    ctx.strokeStyle='#ffd66b';ctx.lineWidth=2.2;ctx.stroke();
+    // Facing marker: show which part of path actually hits the window.
+    var facing=FACING[el.facing.value];
+    var direct=0, first=null,lastT=null;
+    for(var j=0;j<=320;j++){
+      var hh=4+j/320*16, ss=solar(hh,lat,month);
+      if(ss.alt<=0)continue;
+      if(hh>=4+shadowHours&&hh<=20-shadowHours&&Math.abs(ss.az-facing)<75){
+        direct+=16/320; if(first===null)first=hh; lastT=hh;
+      }
+    }
+    out.sunrise.textContent=first?first.toFixed(1)+' – '+lastT.toFixed(1):'无直射';
+    out.hours.textContent=direct.toFixed(1)+' 小时';
+    var noon=solar(12,lat,month);
+    out.noon.textContent=noon.alt.toFixed(1)+'°';
+    var plants=[];
+    if(direct>=6)plants.push(['🌻 向日葵 / 番茄 / 月季','需 ≥6h 直射']);
+    if(direct>=4)plants.push(['🌿 薄荷 / 罗勒 / 多肉','4–6h 直射即可']);
+    if(direct>=2)plants.push(['🪴 龟背竹 / 琴叶榕','2–4h 散射光']);
+    plants.push(['🌱 绿萝 / 吊兰 / 蕨类','耐阴，低光也可存活']);
+    out.plants.innerHTML=plants.map(function(p){return '<div class="plant"><b>'+p[0]+'</b><br>'+p[1]+'</div>';}).join('');
+  }
+
+  [el.lat,el.floor,el.month].forEach(function(x){x.addEventListener('input',draw);});
+  el.facing.addEventListener('change',draw);
+  window.addEventListener('resize',draw);
+  draw();
+})();
+</script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<!-- POLISH:JS:START -->
+<script>
+(function(){
+  'use strict';
+  if(window.__polishReady)return;
+  window.__polishReady=true;
+  var st=document.createElement('style');
+  st.textContent='@keyframes pl-ripple{to{transform:scale(1);opacity:0}}';
+  document.head.appendChild(st);
+  document.addEventListener('pointerdown',function(e){
+    var t=e.target&&e.target.closest?e.target.closest('.act.primary,.chip,.reagent,.tabs button'):null;
+    if(!t)return;
+    var rect=t.getBoundingClientRect();
+    var size=Math.max(rect.width,rect.height)*2.4;
+    var r=document.createElement('span');
+    r.style.cssText='position:absolute;border-radius:50%;pointer-events:none;background:rgba(255,255,255,.30);transform:scale(0);animation:pl-ripple .55s ease-out forwards;z-index:0';
+    r.style.width=size+'px';r.style.height=size+'px';
+    r.style.left=(e.clientX-rect.left-size/2)+'px';
+    r.style.top=(e.clientY-rect.top-size/2)+'px';
+    if(getComputedStyle(t).position==='static')t.style.position='relative';
+    var prev=t.style.overflow;
+    t.style.overflow='hidden';
+    t.appendChild(r);
+    setTimeout(function(){if(r.parentNode)r.parentNode.removeChild(r);t.style.overflow=prev;},620);
+  });
+})();
+</script>
+<!-- POLISH:JS:END -->
+
+</body>
+</html>

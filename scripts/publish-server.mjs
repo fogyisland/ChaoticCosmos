@@ -54,10 +54,7 @@ function main() {
   step(2, 3, 'clean publish/ + copy dist/* + serve.mjs');
   rmSync(PUBLISH, { recursive: true, force: true });
   mkdirSync(PUBLISH);
-  // shell cp -r 在 Node 25 + Windows 中文路径下比 cpSync 可靠
-  const distPosix = DIST.replace(/\\/g, '/');
-  const publishPosix = PUBLISH.replace(/\\/g, '/');
-  execSync(`cp -r "${distPosix}/." "${publishPosix}/"`, { stdio: 'inherit', shell: true });
+  copyDir(DIST, PUBLISH);
   copyFileSync(SERVER_SRC, SERVER_DST);
   writeFileSync(join(PUBLISH, 'package.json'), PACKAGE_JSON);
 
@@ -77,6 +74,16 @@ function main() {
     process.exit(3);
   }
   console.log('\n部署步骤见 deploy/README.md');
+}
+
+function copyDir(src, dst) {
+  mkdirSync(dst, { recursive: true });
+  for (const e of readdirSync(src, { withFileTypes: true })) {
+    const s = join(src, e.name);
+    const d = join(dst, e.name);
+    if (e.isDirectory()) copyDir(s, d);
+    else copyFileSync(s, d);
+  }
 }
 
 function sumDirSize(dir) {

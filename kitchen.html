@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>科学厨房 · 萃取与热传导</title>
+<style>
+  :root{--bg:#0b0b10;--panel:rgba(20,20,26,.72);--border:rgba(255,255,255,.1);
+    --text:#e7e7ea;--muted:rgba(231,231,234,.55);--red:#ff2442;--pink:#ff5b7c;--green:#7fe5a0;--amber:#ffd66b;--blue:#5dade2}
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden}
+  .app{position:relative;display:flex;flex-direction:column;height:100%;padding:10px;gap:8px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:0 0 auto}
+  .title{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;white-space:nowrap}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--red);animation:pulse 2.4s infinite}
+  @keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 10px var(--red)}50%{opacity:.35;box-shadow:0 0 3px var(--red)}}
+  .tabs{display:flex;gap:3px;background:var(--panel);border:1px solid var(--border);border-radius:999px;padding:3px}
+  .tabs button{border:none;background:transparent;color:var(--muted);font-size:11px;font-weight:600;padding:6px 10px;border-radius:999px;cursor:pointer;white-space:nowrap}
+  .tabs button.active{background:var(--red);color:#fff}
+  main{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:8px}
+  .panel{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:13px;overflow-y:auto}
+  .stage{position:relative}
+  .panel h2{margin:0 0 10px;font-size:10px;letter-spacing:.12em;color:var(--muted);font-weight:600}
+  .ctrl{margin-top:11px}.ctrl:first-of-type{margin-top:0}
+  .ctrl label{display:flex;justify-content:space-between;font-size:11px;margin-bottom:5px;color:rgba(231,231,234,.82)}
+  .ctrl label output{color:var(--pink);font-family:ui-monospace,Menlo,monospace}
+  input[type=range]{width:100%;height:16px;margin:0;accent-color:var(--red);-webkit-appearance:none;appearance:none;background:transparent;cursor:pointer}
+  input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:9px;background:rgba(255,255,255,.16)}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;margin-top:-5px;border-radius:50%;background:var(--red)}
+  input[type=range]::-moz-range-track{height:3px;border-radius:9px;background:rgba(255,255,255,.16)}
+  input[type=range]::-moz-range-thumb{width:13px;height:13px;border:none;border-radius:50%;background:var(--red)}
+  select{width:100%;padding:7px 8px;border-radius:9px;background:rgba(255,255,255,.08);color:var(--text);border:1px solid var(--border);font-size:11px}
+  .big{font:700 38px/1 ui-monospace,Menlo,monospace;color:#fff}
+  .big small{font-size:12px;color:var(--muted);font-weight:500;margin-left:6px}
+  .rows{margin-top:12px;border-top:1px solid var(--border);padding-top:9px;display:flex;flex-direction:column;gap:6px}
+  .row{display:flex;justify-content:space-between;font:500 11px/1.5 ui-monospace,Menlo,monospace}
+  .row span:first-child{color:var(--muted)}
+  .verdict{margin-top:12px;border-radius:10px;padding:10px 12px;font-size:11px;line-height:1.7;border:1px solid var(--border)}
+  .verdict.good{border-color:rgba(127,229,160,.4);background:rgba(127,229,160,.08);color:var(--green)}
+  .verdict.warn{border-color:rgba(255,214,107,.4);background:rgba(255,214,107,.08);color:var(--amber)}
+  .verdict.bad{border-color:rgba(255,91,124,.4);background:rgba(255,91,124,.08);color:var(--pink)}
+  #chart{display:block;width:100%;height:230px;border-radius:10px;background:rgba(0,0,0,.22)}
+  .note{font:10px/1.7 ui-monospace,Menlo,monospace;color:var(--muted);margin-top:10px}
+  .chip{padding:7px 10px;border-radius:999px;border:1px solid var(--border);background:rgba(255,255,255,.05);
+    color:var(--text);font-size:11px;font-weight:600;cursor:pointer}
+  .chip.on{background:rgba(255,91,124,.18);color:#fff;border-color:var(--pink)}
+  @media(max-width:767px){.app{padding:6px;gap:6px}main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(220px,1fr) auto}}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/* ===== POLISH:LAYER (auto-injected by scripts/polish.mjs) ===== */
+:root{
+  --pl-accent:#ff2d55;
+  --pl-accent-2:#7c5cff;
+  --pl-cyan:#39e0ff;
+  --pl-shadow:0 22px 60px -30px rgba(0,0,0,.95);
+}
+html{scrollbar-color:rgba(255,255,255,.18) transparent}
+body::after{
+  content:"";
+  position:fixed;
+  inset:-25%;
+  z-index:0;
+  pointer-events:none;
+  background:
+    radial-gradient(ellipse 38% 30% at 14% 6%, rgba(124,92,255,.20), transparent 72%),
+    radial-gradient(ellipse 32% 28% at 86% 94%, rgba(57,224,255,.13), transparent 72%),
+    radial-gradient(ellipse 26% 22% at 72% 8%, rgba(255,45,85,.12), transparent 72%);
+  animation:pl-aurora 26s ease-in-out infinite alternate;
+}
+@keyframes pl-aurora{
+  from{transform:translate3d(-2%,-1%,0) scale(1)}
+  to{transform:translate3d(2%,1.5%,0) scale(1.1)}
+}
+.app{position:relative;z-index:1;isolation:isolate;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+html,body{overscroll-behavior-y:contain;-webkit-tap-highlight-color:transparent}
+button,input[type=range],.chip,.reagent,.act,.freq,.letter,.tabs button{touch-action:manipulation}
+
+/* Elevated glass surfaces with gradient hairline */
+.panel{
+  position:relative;
+  background:
+    linear-gradient(158deg, rgba(255,255,255,.07), rgba(255,255,255,.012) 46%),
+    rgba(15,15,23,.76);
+  border:1px solid rgba(255,255,255,.11);
+  box-shadow:var(--pl-shadow), inset 0 1px 0 rgba(255,255,255,.07);
+  -webkit-backdrop-filter:blur(16px) saturate(150%);
+  backdrop-filter:blur(16px) saturate(150%);
+}
+.panel::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  border-radius:inherit;
+  padding:1px;
+  pointer-events:none;
+  opacity:.75;
+  background:linear-gradient(135deg,rgba(255,255,255,.18),transparent 28%,transparent 72%,rgba(124,92,255,.20));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;
+  mask-composite:exclude;
+}
+
+/* Section headings with accent rail */
+.panel h2,.panel h1{position:relative;padding-left:12px;color:#f2f3f8;font-weight:700}
+.panel h2::before{
+  content:"";
+  position:absolute;
+  left:0;
+  top:50%;
+  transform:translateY(-50%);
+  width:3px;
+  height:13px;
+  border-radius:3px;
+  background:linear-gradient(180deg,var(--pl-accent),var(--pl-accent-2));
+  box-shadow:0 0 12px rgba(255,45,85,.55);
+}
+
+/* Tactile controls */
+.chip,.reagent,.act,.freq,.letter,.tabs button,.cell,.target{
+  transition:transform .2s cubic-bezier(.2,.9,.25,1.3),box-shadow .2s,border-color .2s,background .2s,opacity .2s;
+  cursor:pointer;
+}
+.chip:hover,.reagent:hover,.act:hover,.freq:hover,.letter:hover,.tabs button:hover{
+  transform:translateY(-2px);
+  box-shadow:0 12px 24px -12px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.16);
+}
+.chip:active,.reagent:active,.act:active,.freq:active,.letter:active,.tabs button:active{transform:scale(.94)}
+.act.primary,.chip.on,.reagent.on,.freq.on,.letter.on,.tabs button.active{
+  box-shadow:0 10px 26px -12px rgba(255,45,85,.9),0 0 0 1px rgba(255,255,255,.12),inset 0 1px 0 rgba(255,255,255,.25);
+}
+input[type=range]::-webkit-slider-thumb{
+  box-shadow:0 0 0 4px rgba(255,45,85,.15),0 0 16px rgba(255,45,85,.6)!important;
+}
+input[type=range]::-moz-range-thumb{
+  box-shadow:0 0 0 4px rgba(255,45,85,.15),0 0 16px rgba(255,45,85,.6)!important;
+}
+
+/* Numeric display glow */
+.big,.pi-value,.freq-big,.score b,.name{font-variant-numeric:tabular-nums;text-shadow:0 0 30px rgba(124,92,255,.38)}
+
+/* Accessible focus + refined scrollbar */
+:focus-visible{outline:2px solid var(--pl-cyan)!important;outline-offset:3px!important}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:99px}
+::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.30)}
+
+/* Entrance choreography */
+@keyframes pl-rise{from{opacity:0;transform:translateY(16px) scale(.99)}to{opacity:1;transform:none}}
+header,.tabs,.panel{animation:pl-rise .55s cubic-bezier(.2,.8,.2,1) both}
+.panel:nth-of-type(2){animation-delay:.07s}
+.panel:nth-of-type(3){animation-delay:.13s}
+
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+/* ===== END POLISH:LAYER ===== */
+
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="title"><span class="dot"></span><span>🍳 科学厨房</span></div>
+    <div class="tabs">
+      <button data-mode="coffee" class="active">手冲萃取</button>
+      <button data-mode="heat">熟度热传导</button>
+      <button data-mode="gi">GI / 热量</button>
+    </div>
+  </header>
+  <main>
+    <section class="panel stage"><div id="stageContent"></div></section>
+    <aside class="panel">
+      <h2>参数与结果</h2>
+      <div id="sideContent"></div>
+    </aside>
+  </main>
+</div>
+<script>
+(function(){
+  'use strict';
+  var stageEl=document.getElementById('stageContent'), sideEl=document.getElementById('sideContent');
+  var mode='coffee';
+
+  var P={
+    coffee:{dose:15, ratio:15, temp:92, grind:0.5, tds:1.35},
+    heat:{food:'egg', thick:45, start:20, target:70, env:100},
+    gi:{serving:100}
+  };
+
+  function ctl(label,key,min,max,step,unit){
+    return '<div class="ctrl"><label>'+label+'<output id="out_'+key+'">'+P[mode][key]+(unit||'')+'</output></label>'+
+      '<input type="range" id="inp_'+key+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+P[mode][key]+'"></div>';
+  }
+
+  function bind(keys){
+    keys.forEach(function(k){
+      var inp=document.getElementById('inp_'+k), out=document.getElementById('out_'+k);
+      if(!inp)return;
+      inp.oninput=function(){ P[mode][k]=Number(inp.value); out.textContent=inp.value; render(); };
+    });
+  }
+
+  function render(){
+    if(mode==='coffee')renderCoffee();
+    else if(mode==='heat')renderHeat();
+    else renderGi();
+  }
+
+  function renderCoffee(){
+    var p=P.coffee, water=p.dose*p.ratio;
+    // Simplified extraction model: yield depends on grind fineness and temp.
+    var extraction=14+ p.grind*9 + (p.temp-90)*0.55 + (p.ratio-15)*0.18;
+    extraction=Math.max(12,Math.min(26,extraction));
+    var tds=water>0?extraction*p.dose/water*10:0;
+    var strength=P.coffee.tds;
+    var balance=Math.abs(tds-strength);
+    var verdict=balance<0.18?'good':balance<0.4?'warn':'bad';
+    var msg=balance<0.18?'萃取浓度接近你的目标 TDS，风味平衡。'
+      : balance<0.4?'浓度偏高或偏低，可通过调整研磨度或水粉比微调。'
+      : '浓度明显偏离目标。研磨过细/水温过高易苦涩，过粗/过低则清淡。';
+    stageEl.innerHTML='<h2>萃取模型示意</h2><canvas id="chart"></canvas>'+
+      '<div class="note">横轴：研磨度（细→粗） · 纵轴：萃取率 %<br>灰色带为 18–22% 的理想萃取区间。</div>';
+    sideEl.innerHTML=
+      '<div class="big">'+extraction.toFixed(1)+'<small>% 萃取率</small></div>'+
+      '<div class="rows">'+
+      '<div class="row"><span>粉量</span><span>'+p.dose+' g</span></div>'+
+      '<div class="row"><span>水量</span><span>'+water.toFixed(0)+' g</span></div>'+
+      '<div class="row"><span>水粉比</span><span>1:'+p.ratio+'</span></div>'+
+      '<div class="row"><span>估算 TDS</span><span>'+tds.toFixed(2)+'%</span></div>'+
+      '<div class="row"><span>目标 TDS</span><span>'+strength.toFixed(2)+'%</span></div>'+
+      '</div>'+ctl('粉量 (g)','dose',8,40,1)+ctl('水粉比 1:','ratio',10,20,0.5)+
+      ctl('水温 (°C)','temp',80,100,1)+ctl('研磨度（细→粗）','grind',0,1,0.05)+
+      ctl('目标 TDS (%)','tds',0.8,2.0,0.05)+
+      '<div class="verdict '+verdict+'">'+msg+'</div>';
+    bind(['dose','ratio','temp','grind','tds']);
+    drawCoffeeChart(extraction);
+  }
+
+  function drawCoffeeChart(current){
+    var c=document.getElementById('chart'); if(!c)return;
+    var dpr=Math.min(window.devicePixelRatio||1,2), r=c.getBoundingClientRect();
+    c.width=r.width*dpr;c.height=r.height*dpr;
+    var x=c.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);
+    var w=r.width,h=r.height;x.clearRect(0,0,w,h);
+    x.fillStyle='rgba(127,229,160,.08)';x.fillRect(0,h*0.25,w,h*0.2);
+    x.strokeStyle='rgba(127,229,160,.45)';x.setLineDash([4,4]);x.beginPath();
+    x.moveTo(0,h*0.25);x.lineTo(w,h*0.25);x.moveTo(0,h*0.45);x.lineTo(w,h*0.45);x.stroke();x.setLineDash([]);
+    x.beginPath();
+    for(var i=0;i<=100;i++){
+      var g=i/100, e=14+g*9+(P.coffee.temp-90)*0.55;
+      var px=i/100*w, py=h-(e-10)/20*h;
+      if(i===0)x.moveTo(px,py);else x.lineTo(px,py);
+    }
+    x.strokeStyle='#ff5b7c';x.lineWidth=2;x.stroke();
+    var cx=P.coffee.grind*w, cy=h-(current-10)/20*h;
+    x.fillStyle='#fff';x.beginPath();x.arc(cx,cy,5,0,6.284);x.fill();
+  }
+
+  var FOODS={egg:{name:'鸡蛋',k:0.09,ideal:70},steak:{name:'牛排',k:0.045,ideal:60},chicken:{name:'鸡胸',k:0.055,ideal:72}};
+  function renderHeat(){
+    var p=P.heat, f=FOODS[p.food];
+    // Lumped-capacitance: T(t)=Tenv-(Tenv-Tstart)*exp(-k*t) with k scaled by thickness.
+    var k=f.k*(45/Math.max(5,p.thick));
+    var t=-Math.log(Math.max(1e-6,(p.env-p.target)/(p.env-p.start)))/k;
+    t=Math.max(0,Math.min(240,t));
+    var doneness=p.target>=f.ideal+4?'过熟':p.target>=f.ideal-4?'理想':'偏生';
+    var cls=doneness==='理想'?'good':doneness==='过熟'?'warn':'bad';
+    stageEl.innerHTML='<h2>中心温度随时间（集总热容近似）</h2><canvas id="chart"></canvas>'+
+      '<div class="note">模型忽略相变与形状差异，仅用于直觉理解：厚度翻倍，加热时间近似翻倍。</div>';
+    sideEl.innerHTML='<div class="big">'+t.toFixed(1)+'<small>分钟</small></div>'+
+      '<div class="rows"><div class="row"><span>食材</span><span>'+f.name+'</span></div>'+
+      '<div class="row"><span>厚度</span><span>'+p.thick+' mm</span></div>'+
+      '<div class="row"><span>目标中心温度</span><span>'+p.target+' °C</span></div>'+
+      '<div class="row"><span>加热介质</span><span>'+p.env+' °C</span></div></div>'+
+      '<div class="ctrl"><label>食材</label><select id="inp_food">'+
+      Object.keys(FOODS).map(function(k2){return '<option value="'+k2+'"'+(p.food===k2?' selected':'')+'>'+FOODS[k2].name+'</option>';}).join('')+
+      '</select></div>'+
+      ctl('厚度 (mm)','thick',5,120,1)+ctl('初温 (°C)','start',0,30,1)+
+      ctl('目标中心温 (°C)','target',45,90,1)+ctl('介质温度 (°C)','env',60,220,5)+
+      '<div class="verdict '+cls+'">预计 '+doneness+'（'+f.name+' 理想中心温约 '+f.ideal+'°C）</div>';
+    document.getElementById('inp_food').onchange=function(){P.heat.food=this.value;render();};
+    bind(['thick','start','target','env']);
+    drawHeatChart(k,t);
+  }
+
+  function drawHeatChart(k,total){
+    var c=document.getElementById('chart');if(!c)return;
+    var dpr=Math.min(window.devicePixelRatio||1,2),r=c.getBoundingClientRect();
+    c.width=r.width*dpr;c.height=r.height*dpr;
+    var x=c.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);
+    var w=r.width,h=r.height;x.clearRect(0,0,w,h);
+    var p=P.heat,maxT=Math.max(p.env,p.start+10);
+    var toY=function(T){return h-8-(T-p.start)/(maxT-p.start)*(h-20);};
+    x.strokeStyle='rgba(255,214,107,.5)';x.setLineDash([4,4]);x.beginPath();
+    x.moveTo(0,toY(p.target));x.lineTo(w,toY(p.target));x.stroke();x.setLineDash([]);
+    x.beginPath();
+    for(var i=0;i<=200;i++){
+      var tm=i/200*Math.max(total*1.2,5);
+      var T=p.env-(p.env-p.start)*Math.exp(-k*tm);
+      var px=i/200*w;if(i===0)x.moveTo(px,toY(T));else x.lineTo(px,toY(T));
+    }
+    x.strokeStyle='#5dade2';x.lineWidth=2;x.stroke();
+  }
+
+  var FOOD_GI=[
+    {n:'白米饭',gi:83,kcal:130},{n:'全麦面包',gi:51,kcal:247},{n:'燕麦粥',gi:55,kcal:71},
+    {n:'白粥',gi:88,kcal:46},{n:'糙米',gi:68,kcal:111},{n:'红薯',gi:61,kcal:86},
+    {n:'土豆',gi:78,kcal:77},{n:'苹果',gi:36,kcal:52},{n:'蓝莓',gi:53,kcal:57},
+    {n:'牛奶',gi:31,kcal:61},{n:'鸡蛋',gi:0,kcal:143},{n:'鸡胸肉',gi:0,kcal:165},
+    {n:' broccoli 西兰花',gi:15,kcal:34},{n:'可乐',gi:63,kcal:43},{n:'巧克力',gi:49,kcal:546}
+  ];
+  var giAnim=null,giSelected=2;
+  function renderGi(){
+    stageEl.innerHTML='<h2>血糖过山车 · 选食物看曲线</h2>'+
+      '<canvas id="giChart" style="width:100%;flex:1;min-height:200px;border-radius:10px;background:rgba(0,0,0,.22)"></canvas>'+
+      '<div class="chips" id="foodChips" style="display:flex;flex-wrap:wrap;gap:5px;margin-top:10px"></div>'+
+      '<div class="note">点击食物，观察餐后 2 小时血糖曲线。GI 越高、份量越大，峰值越高越急。</div>';
+    document.getElementById('foodChips').innerHTML=FOOD_GI.map(function(f,i){
+      var col=f.gi>70?'var(--pink)':f.gi>55?'var(--amber)':'var(--green)';
+      return '<div class="chip'+(i===giSelected?' on':'')+'" data-gi="'+i+'" style="border-color:'+col+'">'+f.n+'</div>';
+    }).join('');
+    document.querySelectorAll('[data-gi]').forEach(function(el){
+      el.onclick=function(){giSelected=Number(this.dataset.gi);
+        document.querySelectorAll('[data-gi]').forEach(function(x){x.classList.remove('on');});
+        this.classList.add('on');drawGiCurve(true);renderGiSide();};
+    });
+    sideEl.innerHTML='<h2>份量与载荷</h2>'+ctl('份量 (g)','serving',50,500,10)+
+      '<div class="rows" id="giRows"></div>'+
+      '<div class="verdict" id="giVerdict"></div>';
+    bind(['serving']);
+    var origOnInput=document.getElementById('inp_serving').oninput;
+    document.getElementById('inp_serving').oninput=function(){
+      origOnInput.call(this);drawGiCurve(false);renderGiSide();
+    };
+    drawGiCurve(true);renderGiSide();
+  }
+  function glucose(f,t,serving){
+    // Empirical postprandial curve: rise then exponential decay.
+    var scale=(serving/100)*(f.gi/70);
+    var peakAt=28+ (100-f.gi)*0.35;
+    var amp=2.4*scale;
+    var rise=1-Math.exp(-t/(peakAt*0.45));
+    var decay=Math.exp(-Math.max(0,t-peakAt)/70);
+    var v=5.0+amp*rise*decay*(t<peakAt?1:1);
+    return Math.max(4.2,Math.min(14,v));
+  }
+  function drawGiCurve(animate){
+    var c=document.getElementById('giChart');if(!c)return;
+    var dpr=Math.min(window.devicePixelRatio||1,2),r=c.getBoundingClientRect();
+    c.width=r.width*dpr;c.height=r.height*dpr;
+    var x=c.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);
+    var w=r.width,h=r.height,pad=18;
+    var f=FOOD_GI[giSelected],serving=P.gi.serving;
+    x.clearRect(0,0,w,h);
+    // grid + normal band
+    x.fillStyle='rgba(127,229,160,.06)';x.fillRect(0,h*0.42,w,h*0.30);
+    x.strokeStyle='rgba(255,255,255,.08)';x.lineWidth=1;
+    [5,7.8,11].forEach(function(v){
+      var y=h-8-(v-4)/8*(h-24);
+      x.beginPath();x.moveTo(0,y);x.lineTo(w,y);x.stroke();
+      x.fillStyle='rgba(255,255,255,.3)';x.font='9px ui-monospace,monospace';x.fillText(v+' mmol/L',4,y-3);
+    });
+    var path=function(color,fn,width,progress){
+      x.beginPath();
+      for(var i=0;i<=180;i++){
+        var t=i/180*120;
+        if(t>progress*120)break;
+        var v=fn(t);
+        var px=i/180*w,py=h-8-(v-4)/8*(h-24);
+        if(i===0)x.moveTo(px,py);else x.lineTo(px,py);
+      }
+      x.strokeStyle=color;x.lineWidth=width;x.stroke();
+    };
+    var col=f.gi>70?'#ff5b7c':f.gi>55?'#ffd66b':'#7fe5a0';
+    var glucoseRef=function(t){return 5+2.6*(1-Math.exp(-t/15))*Math.exp(-Math.max(0,t-25)/70);};
+    path('rgba(255,255,255,.28)',glucoseRef,1.5,1);
+    if(giAnim)cancelAnimationFrame(giAnim);
+    if(!animate){path(col,function(t){return glucose(f,t,serving);},2.4,1);return;}
+    var start=performance.now();
+    function step(now){
+      var p=Math.min(1,(now-start)/900);
+      x.clearRect(0,0,w,h);
+      x.fillStyle='rgba(127,229,160,.06)';x.fillRect(0,h*0.42,w,h*0.30);
+      x.strokeStyle='rgba(255,255,255,.08)';
+      [5,7.8,11].forEach(function(v){var y=h-8-(v-4)/8*(h-24);
+        x.beginPath();x.moveTo(0,y);x.lineTo(w,y);x.stroke();
+        x.fillStyle='rgba(255,255,255,.3)';x.font='9px ui-monospace,monospace';x.fillText(v+' mmol/L',4,y-3);});
+      path('rgba(255,255,255,.28)',glucoseRef,1.5,1);
+      path(col,function(t){return glucose(f,t,serving);},2.4,p);
+      if(p<1)giAnim=requestAnimationFrame(step);
+    }
+    giAnim=requestAnimationFrame(step);
+  }
+  function renderGiSide(){
+    var f=FOOD_GI[giSelected],serving=P.gi.serving;
+    var peak=glucose(f,32,serving);
+    var gl=Math.round(f.gi*serving/100);
+    document.getElementById('giRows').innerHTML=
+      '<div class="row"><span>当前食物</span><span>'+f.n+'</span></div>'+
+      '<div class="row"><span>份量热量</span><span>'+Math.round(f.kcal*serving/100)+' kcal</span></div>'+
+      '<div class="row"><span>估算峰值</span><span>'+peak.toFixed(1)+' mmol/L</span></div>'+
+      '<div class="row"><span>血糖负荷 GL</span><span>'+gl+'</span></div>';
+    var v=document.getElementById('giVerdict');
+    var cls=f.gi>70?'bad':f.gi>55?'warn':'good';
+    v.className='verdict '+cls;
+    v.innerHTML=f.gi>70?'高 GI 食物：血糖上升快，峰值高。健身后或需要快速补糖时有用，控糖人群应适量。'
+      :f.gi>55?'中 GI 食物：升糖速度适中，搭配蛋白质/纤维可进一步平缓曲线。'
+      :'低 GI 食物：升糖平缓、饱腹感强，适合控糖与体重管理。';
+  }
+
+  function setMode(next){
+    mode=next;
+    document.querySelectorAll('.tabs button').forEach(function(b){b.classList.toggle('active',b.dataset.mode===mode);});
+    render();
+  }
+  document.querySelectorAll('.tabs button').forEach(function(b){b.onclick=function(){setMode(b.dataset.mode);};});
+  window.addEventListener('resize',function(){ if(mode!=='gi')render(); });
+  render();
+})();
+</script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<!-- POLISH:JS:START -->
+<script>
+(function(){
+  'use strict';
+  if(window.__polishReady)return;
+  window.__polishReady=true;
+  var st=document.createElement('style');
+  st.textContent='@keyframes pl-ripple{to{transform:scale(1);opacity:0}}';
+  document.head.appendChild(st);
+  document.addEventListener('pointerdown',function(e){
+    var t=e.target&&e.target.closest?e.target.closest('.act.primary,.chip,.reagent,.tabs button'):null;
+    if(!t)return;
+    var rect=t.getBoundingClientRect();
+    var size=Math.max(rect.width,rect.height)*2.4;
+    var r=document.createElement('span');
+    r.style.cssText='position:absolute;border-radius:50%;pointer-events:none;background:rgba(255,255,255,.30);transform:scale(0);animation:pl-ripple .55s ease-out forwards;z-index:0';
+    r.style.width=size+'px';r.style.height=size+'px';
+    r.style.left=(e.clientX-rect.left-size/2)+'px';
+    r.style.top=(e.clientY-rect.top-size/2)+'px';
+    if(getComputedStyle(t).position==='static')t.style.position='relative';
+    var prev=t.style.overflow;
+    t.style.overflow='hidden';
+    t.appendChild(r);
+    setTimeout(function(){if(r.parentNode)r.parentNode.removeChild(r);t.style.overflow=prev;},620);
+  });
+})();
+</script>
+<!-- POLISH:JS:END -->
+
+</body>
+</html>

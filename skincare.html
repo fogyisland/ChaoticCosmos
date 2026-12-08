@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>成分实验室 · 护肤品配伍</title>
+<style>
+  :root{
+    --bg:#0b0b12;--panel:rgba(18,18,26,.78);--border:rgba(255,255,255,.10);
+    --text:#e7e7ea;--muted:rgba(231,231,234,.55);--red:#ff2442;--pink:#ff5b7c;
+    --green:#7fe5a0;--amber:#ffd66b;--blue:#5dade2;--purple:#a78bfa;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden}
+  body::before{content:"";position:fixed;inset:-25%;z-index:0;pointer-events:none;
+    background:radial-gradient(ellipse 34% 30% at 14% 6%,rgba(255,91,124,.15),transparent 70%),
+               radial-gradient(ellipse 30% 26% at 86% 94%,rgba(124,92,255,.13),transparent 70%)}
+  .app{position:relative;z-index:1;display:flex;flex-direction:column;height:100%;padding:8px;gap:7px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:0 0 auto;flex-wrap:wrap}
+  .title{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:800;white-space:nowrap}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--red);animation:pulse 2.4s infinite}
+  @keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 10px var(--red)}50%{opacity:.35;box-shadow:0 0 3px var(--red)}}
+  .tabs{display:flex;gap:3px;background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:999px;padding:3px}
+  .tabs button{border:none;background:transparent;color:var(--muted);font-size:10px;font-weight:700;
+    padding:6px 11px;border-radius:999px;cursor:pointer;transition:.2s}
+  .tabs button.active{background:linear-gradient(135deg,var(--red),var(--pink));color:#fff}
+  main{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:186px minmax(0,1fr) 250px;gap:7px}
+  .panel{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:11px;overflow-y:auto;overflow-x:hidden}
+  .panel h2{margin:0 0 8px;font-size:10px;letter-spacing:.14em;color:var(--muted);font-weight:700}
+  .hint{font-size:10px;color:var(--muted);line-height:1.6;margin-bottom:9px}
+
+  /* shelf */
+  .vial{display:flex;align-items:center;gap:8px;padding:7px;border-radius:10px;cursor:pointer;
+    background:rgba(255,255,255,.045);border:1px solid var(--border);transition:.18s;margin-bottom:5px;user-select:none}
+  .vial:hover{background:rgba(255,255,255,.10);transform:translateX(3px)}
+  .vial:active{transform:scale(.96)}
+  .vial.on{background:rgba(255,91,124,.16);border-color:var(--pink);box-shadow:0 0 18px -8px var(--pink)}
+  .vial-icon{width:20px;height:28px;border-radius:3px 3px 6px 6px;flex:none;position:relative;overflow:hidden;
+    border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.07)}
+  .vial-icon::before{content:"";position:absolute;top:0;left:0;right:0;height:4px;background:rgba(255,255,255,.35)}
+  .vial-icon i{position:absolute;bottom:0;left:0;right:0;height:62%}
+  .vial-name{font-size:11px;font-weight:600;line-height:1.3}
+  .vial-meta{font:9px ui-monospace,Menlo,monospace;color:var(--muted);margin-top:2px}
+  .sect{font-size:9px;color:var(--muted);letter-spacing:.1em;margin:10px 0 6px;padding-top:8px;border-top:1px solid rgba(255,255,255,.07)}
+
+  /* stage canvas */
+  .bench{position:relative;border-radius:14px;border:1px solid var(--border);overflow:hidden;
+    background:radial-gradient(ellipse 70% 60% at 50% 40%,rgba(124,92,255,.09),transparent 70%);min-height:0}
+  #viz{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .legend{position:absolute;left:10px;bottom:9px;font-size:9px;color:var(--muted);pointer-events:none;line-height:1.7}
+  .legend i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px}
+  .bench-tag{position:absolute;right:10px;top:9px;font:700 10px ui-monospace,monospace;color:var(--muted);
+    background:rgba(0,0,0,.4);border:1px solid var(--border);border-radius:99px;padding:4px 9px;pointer-events:none}
+
+  /* results */
+  .score{display:flex;align-items:baseline;gap:8px}
+  .score b{font:800 40px/1 ui-monospace,Menlo,monospace;color:#fff;font-variant-numeric:tabular-nums}
+  .score span{font-size:10px;color:var(--muted)}
+  .ph-wrap{margin:10px 0}
+  .ph-bar{height:8px;border-radius:99px;position:relative;
+    background:linear-gradient(90deg,#e74c3c,#f39c12,#2ecc71,#3498db,#8e44ad)}
+  .ph-pin{position:absolute;top:-5px;width:3px;height:18px;border-radius:3px;background:#fff;
+    box-shadow:0 0 10px #fff;transition:left .4s cubic-bezier(.2,.9,.25,1.3)}
+  .ph-labels{display:flex;justify-content:space-between;font:9px ui-monospace,monospace;color:var(--muted);margin-top:5px}
+  .verdict{border-radius:10px;padding:9px 11px;font-size:10px;line-height:1.7;border:1px solid var(--border);
+    margin-top:9px}
+  .verdict.good{border-color:rgba(127,229,160,.4);color:var(--green);background:rgba(127,229,160,.07)}
+  .verdict.warn{border-color:rgba(255,214,107,.4);color:var(--amber);background:rgba(255,214,107,.07)}
+  .verdict.bad{border-color:rgba(255,91,124,.4);color:var(--pink);background:rgba(255,91,124,.07)}
+  .timeline{margin-top:11px;border-top:1px solid var(--border);padding-top:9px}
+  .tl-row{display:flex;gap:8px;align-items:flex-start;margin-bottom:8px}
+  .tl-badge{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;font-size:14px;flex:none;
+    background:rgba(255,255,255,.07);border:1px solid var(--border)}
+  .tl-body{flex:1;min-width:0}
+  .tl-title{font-size:10px;font-weight:700;color:rgba(231,231,234,.9)}
+  .tl-items{font-size:10px;color:var(--muted);line-height:1.6;margin-top:2px}
+  .tl-items b{color:var(--pink);font-weight:600}
+  .notes{font:9px/1.7 ui-monospace,Menlo,monospace;color:var(--muted);margin-top:9px}
+
+  .act{padding:8px 11px;border-radius:9px;border:1px solid var(--border);background:rgba(255,255,255,.08);
+    color:var(--text);font-size:10px;font-weight:700;cursor:pointer;transition:.18s}
+  .act:hover{background:rgba(255,255,255,.15);transform:translateY(-2px)}
+  .act:active{transform:scale(.95)}
+  .act.primary{background:linear-gradient(135deg,var(--red),var(--pink));border-color:var(--pink);color:#fff}
+  .btn-row{display:flex;gap:5px;margin-top:9px;flex-wrap:wrap}
+  @media(max-width:900px){main{grid-template-columns:1fr;grid-template-rows:auto minmax(240px,1fr) auto;overflow-y:auto}}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/* ===== POLISH:LAYER (auto-injected by scripts/polish.mjs) ===== */
+:root{
+  --pl-accent:#ff2d55;
+  --pl-accent-2:#7c5cff;
+  --pl-cyan:#39e0ff;
+  --pl-shadow:0 22px 60px -30px rgba(0,0,0,.95);
+}
+html{scrollbar-color:rgba(255,255,255,.18) transparent}
+body::after{
+  content:"";
+  position:fixed;
+  inset:-25%;
+  z-index:0;
+  pointer-events:none;
+  background:
+    radial-gradient(ellipse 38% 30% at 14% 6%, rgba(124,92,255,.20), transparent 72%),
+    radial-gradient(ellipse 32% 28% at 86% 94%, rgba(57,224,255,.13), transparent 72%),
+    radial-gradient(ellipse 26% 22% at 72% 8%, rgba(255,45,85,.12), transparent 72%);
+  animation:pl-aurora 26s ease-in-out infinite alternate;
+}
+@keyframes pl-aurora{
+  from{transform:translate3d(-2%,-1%,0) scale(1)}
+  to{transform:translate3d(2%,1.5%,0) scale(1.1)}
+}
+.app{position:relative;z-index:1;isolation:isolate;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+html,body{overscroll-behavior-y:contain;-webkit-tap-highlight-color:transparent}
+button,input[type=range],.chip,.reagent,.act,.freq,.letter,.tabs button{touch-action:manipulation}
+
+/* Elevated glass surfaces with gradient hairline */
+.panel{
+  position:relative;
+  background:
+    linear-gradient(158deg, rgba(255,255,255,.07), rgba(255,255,255,.012) 46%),
+    rgba(15,15,23,.76);
+  border:1px solid rgba(255,255,255,.11);
+  box-shadow:var(--pl-shadow), inset 0 1px 0 rgba(255,255,255,.07);
+  -webkit-backdrop-filter:blur(16px) saturate(150%);
+  backdrop-filter:blur(16px) saturate(150%);
+}
+.panel::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  border-radius:inherit;
+  padding:1px;
+  pointer-events:none;
+  opacity:.75;
+  background:linear-gradient(135deg,rgba(255,255,255,.18),transparent 28%,transparent 72%,rgba(124,92,255,.20));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;
+  mask-composite:exclude;
+}
+
+/* Section headings with accent rail */
+.panel h2,.panel h1{position:relative;padding-left:12px;color:#f2f3f8;font-weight:700}
+.panel h2::before{
+  content:"";
+  position:absolute;
+  left:0;
+  top:50%;
+  transform:translateY(-50%);
+  width:3px;
+  height:13px;
+  border-radius:3px;
+  background:linear-gradient(180deg,var(--pl-accent),var(--pl-accent-2));
+  box-shadow:0 0 12px rgba(255,45,85,.55);
+}
+
+/* Tactile controls */
+.chip,.reagent,.act,.freq,.letter,.tabs button,.cell,.target{
+  transition:transform .2s cubic-bezier(.2,.9,.25,1.3),box-shadow .2s,border-color .2s,background .2s,opacity .2s;
+  cursor:pointer;
+}
+.chip:hover,.reagent:hover,.act:hover,.freq:hover,.letter:hover,.tabs button:hover{
+  transform:translateY(-2px);
+  box-shadow:0 12px 24px -12px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.16);
+}
+.chip:active,.reagent:active,.act:active,.freq:active,.letter:active,.tabs button:active{transform:scale(.94)}
+.act.primary,.chip.on,.reagent.on,.freq.on,.letter.on,.tabs button.active{
+  box-shadow:0 10px 26px -12px rgba(255,45,85,.9),0 0 0 1px rgba(255,255,255,.12),inset 0 1px 0 rgba(255,255,255,.25);
+}
+input[type=range]::-webkit-slider-thumb{
+  box-shadow:0 0 0 4px rgba(255,45,85,.15),0 0 16px rgba(255,45,85,.6)!important;
+}
+input[type=range]::-moz-range-thumb{
+  box-shadow:0 0 0 4px rgba(255,45,85,.15),0 0 16px rgba(255,45,85,.6)!important;
+}
+
+/* Numeric display glow */
+.big,.pi-value,.freq-big,.score b,.name{font-variant-numeric:tabular-nums;text-shadow:0 0 30px rgba(124,92,255,.38)}
+
+/* Accessible focus + refined scrollbar */
+:focus-visible{outline:2px solid var(--pl-cyan)!important;outline-offset:3px!important}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:99px}
+::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.30)}
+
+/* Entrance choreography */
+@keyframes pl-rise{from{opacity:0;transform:translateY(16px) scale(.99)}to{opacity:1;transform:none}}
+header,.tabs,.panel{animation:pl-rise .55s cubic-bezier(.2,.8,.2,1) both}
+.panel:nth-of-type(2){animation-delay:.07s}
+.panel:nth-of-type(3){animation-delay:.13s}
+
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+/* ===== END POLISH:LAYER ===== */
+
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="title"><span class="dot"></span><span>🧪 成分配伍实验室</span></div>
+    <div class="tabs">
+      <button data-mode="skin" class="active">🩹 皮肤剖面</button>
+      <button data-mode="network">🕸️ 配伍网络</button>
+    </div>
+  </header>
+  <main>
+    <section class="panel" id="shelf"></section>
+    <section class="bench">
+      <canvas id="viz"></canvas>
+      <div class="bench-tag" id="vizTag">皮肤层次剖面</div>
+      <div class="legend" id="vizLegend"></div>
+    </section>
+    <aside class="panel" id="result"></aside>
+  </main>
+</div>
+<script>
+(function(){
+  'use strict';
+  var canvas=document.getElementById('viz'),ctx=canvas.getContext('2d');
+  var shelfEl=document.getElementById('shelf'),resultEl=document.getElementById('result');
+  var tagEl=document.getElementById('vizTag'),legendEl=document.getElementById('vizLegend');
+  var W=0,H=0,dpr=1,raf=0,mode='skin',selected=[];
+
+  var ING=[
+    {id:'vitc',n:'原型 VC',f:'L-抗坏血酸',ph:2.8,layer:1,color:'#ffd66b',time:'早',g:'抗氧化'},
+    {id:'vite',n:'维生素 E',f:'生育酚',ph:6,layer:1,color:'#f5b041',time:'早',g:'抗氧化'},
+    {id:'niacin',n:'烟酰胺',f:'维生素 B3',ph:6,layer:2,color:'#a78bfa',time:'早晚',g:'美白修护'},
+    {id:'arbutin',n:'熊果苷',f:'氢醌苷',ph:6,layer:2,color:'#d2a5ff',time:'晚',g:'美白'},
+    {id:'azelaic',n:'壬二酸',f:'杜鹃花酸',ph:5,layer:1,color:'#ff9f7f',time:'晚',g:'祛痘'},
+    {id:'retinol',n:'A 醇',f:'视黄醇',ph:6,layer:3,color:'#ff5b7c',time:'晚',g:'抗老'},
+    {id:'bha',n:'水杨酸',f:'BHA',ph:3.5,layer:0,color:'#5dade2',time:'晚',g:'酸类'},
+    {id:'aha',n:'果酸',f:'AHA',ph:4,layer:0,color:'#7fe5a0',time:'晚',g:'酸类'},
+    {id:'bpo',n:'过氧化苯甲酰',f:'BPO',ph:6,layer:1,color:'#ff6b6b',time:'晚',g:'祛痘'},
+    {id:'ceramide',n:'神经酰胺',f:'脂质',ph:6,layer:0,color:'#5dade2',time:'早晚',g:'修护'},
+    {id:'ha',n:'透明质酸',f:'玻尿酸',ph:6,layer:2,color:'#aef0ff',time:'早晚',g:'保湿'},
+    {id:'sunscreen',n:'广谱防晒',f:'UV filter',ph:6,layer:0,color:'#fff2a8',time:'早',g:'防护'}
+  ];
+  var RULES=[
+    {a:'retinol',b:'bha',t:'bad',title:'刺激叠加：A醇 + BHA',text:'两者都加速角质更新，同晚叠加显著增加泛红脱皮。建议隔天交替。'},
+    {a:'retinol',b:'aha',t:'bad',title:'刺激叠加：A醇 + AHA',text:'酸类提升A醇渗透率，刺激风险成倍上升，至少间隔48小时。'},
+    {a:'retinol',b:'bpo',t:'bad',title:'氧化失活：A醇 + BPO',text:'BPO是强氧化剂会分解A醇。早BPO + 晚A醇是经典方案。'},
+    {a:'vitc',b:'bha',t:'bad',title:'pH冲突：原型VC + BHA',text:'两者都需低pH，叠加易伤屏障，建议错开。'},
+    {a:'vitc',b:'niacin',t:'warn',title:'传统争议：VC + 烟酰胺',text:'低pH下理论可能生成烟酸致潮红；易泛红者建议早VC晚烟酰胺。'},
+    {a:'vitc',b:'sunscreen',t:'good',title:'黄金组合：VC + 防晒',text:'VC清除UV自由基，防晒阻断UV，白天防护的黄金标准。'},
+    {a:'vitc',b:'vite',t:'good',title:'抗氧化网络：VC + VE',text:'VC还原被氧化的VE，二者协同光防护优于单用。'},
+    {a:'niacin',b:'arbutin',t:'good',title:'美白双通路',text:'熊果苷抑制酪氨酸酶，烟酰胺阻断黑色素转移，机制互补。'},
+    {a:'ceramide',b:'retinol',t:'good',title:'缓冲修护：神经酰胺 + A醇',text:'补充屏障脂质，显著降低A醇刺激反应。'},
+    {a:'bha',b:'aha',t:'warn',title:'双重去角质',text:'脂溶+水溶酸同用会过度剥脱，建议分早晚。'},
+    {a:'sunscreen',b:'retinol',t:'good',title:'必需：A醇 + 白天防晒',text:'A醇使角质变薄、光敏上升，白天必须广谱防晒。'}
+  ];
+  var LAYERS=['角质层 · 屏障','表皮层 · 黑色素','真皮层 · 胶原'];
+  var sparks=[];
+
+  function get(id){return ING.find(function(x){return x.id===id;});}
+  function has(id){return selected.indexOf(id)>=0;}
+  function pair(a,b){return has(a)&&has(b);}
+
+  function resize(){
+    var r=canvas.getBoundingClientRect();
+    dpr=Math.min(window.devicePixelRatio||1,2);
+    W=Math.max(1,Math.round(r.width));H=Math.max(1,Math.round(r.height));
+    canvas.width=W*dpr;canvas.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+  }
+
+  function renderShelf(){
+    var groups=[['抗氧化',ING.filter(function(x){return x.g==='抗氧化'||x.g==='防护';})],
+      ['美白 / 修护',ING.filter(function(x){return x.g==='美白修护'||x.g==='修护'||x.g==='保湿';})],
+      ['酸类 / 抗老 / 祛痘',ING.filter(function(x){return ['抗老','酸类','祛痘'].indexOf(x.g)>=0;})]];
+    shelfEl.innerHTML='<h2>成分货架</h2><div class="hint">点击成分加入配方，再看它在皮肤中的作用位置。</div>'+
+      groups.map(function(g){
+        return '<div class="sect">'+g[0]+'</div>'+g[1].map(function(it){
+          return '<div class="vial'+(has(it.id)?' on':'')+'" data-id="'+it.id+'">'+
+            '<div class="vial-icon"><i style="background:'+it.color+'"></i></div>'+
+            '<div><div class="vial-name">'+it.n+'</div><div class="vial-meta">pH '+it.ph+' · '+it.time+'</div></div></div>';
+        }).join('');
+      }).join('')+
+      '<div class="btn-row"><button class="act primary" id="preset">经典早C晚A</button><button class="act" id="clear">清空</button></div>';
+    document.querySelectorAll('.vial').forEach(function(el){
+      el.onclick=function(){
+        var id=this.dataset.id;
+        if(has(id))selected=selected.filter(function(x){return x!==id;});
+        else selected.push(id);
+        spawnSpark(get(id));
+        renderShelf();renderResult();
+      };
+    });
+    document.getElementById('preset').onclick=function(){selected=['vitc','vite','niacin','retinol','sunscreen','ceramide'];renderShelf();renderResult();};
+    document.getElementById('clear').onclick=function(){selected=[];sparks=[];renderShelf();renderResult();};
+    document.querySelectorAll('.tabs button').forEach(function(b){b.onclick=function(){
+      mode=this.dataset.mode;
+      document.querySelectorAll('.tabs button').forEach(function(x){x.classList.toggle('active',x.dataset.mode===mode);});
+      tagEl.textContent=mode==='skin'?'皮肤层次剖面':'成分配伍网络';
+      legendEl.innerHTML=mode==='skin'
+        ? '<div><i style="background:var(--pink)"></i>成分作用位置</div><div><i style="background:var(--green)"></i>协同</div>'
+        : '<div><i style="background:var(--green)"></i>协同</div><div><i style="background:var(--amber)"></i>留意</div><div><i style="background:var(--pink)"></i>冲突</div>';
+    };});
+  }
+
+  function spawnSpark(it){
+    if(!it)return;
+    sparks.push({x:W*0.5+(Math.random()-.5)*70,y:H*0.2,r:2,color:it.color,life:1,
+      target:LAYERS.length,vy:0.8+Math.random()});
+  }
+
+  /* ---------- canvas ---------- */
+  function drawSkin(){
+    ctx.clearRect(0,0,W,H);
+    var pad=Math.min(70,W*0.14),bw=W-pad*2;
+    var lh=(H-110)/3,y0=42;
+    var colors=['rgba(255,183,150,.16)','rgba(255,120,150,.13)','rgba(124,92,255,.12)'];
+    var borders=['rgba(255,183,150,.55)','rgba(255,120,150,.5)','rgba(124,92,255,.5)'];
+    for(var i=0;i<3;i++){
+      var y=y0+i*lh;
+      var g=ctx.createLinearGradient(pad,y,pad,y+lh);
+      g.addColorStop(0,colors[i]);g.addColorStop(1,'rgba(0,0,0,0)');
+      ctx.fillStyle=g;ctx.fillRect(pad,y,bw,lh-6);
+      ctx.strokeStyle=borders[i];ctx.lineWidth=1;
+      ctx.beginPath();ctx.moveTo(pad,y);ctx.lineTo(pad+bw,y);ctx.stroke();
+      ctx.fillStyle='rgba(255,255,255,.75)';ctx.font='700 11px -apple-system,sans-serif';
+      ctx.fillText(LAYERS[i],pad+10,y+18);
+    }
+    ctx.fillStyle='rgba(255,255,255,.28)';ctx.font='9px ui-monospace,monospace';
+    ctx.fillText('← 表面',pad+10,y0-12);
+    ctx.fillText('深层 →',pad+bw-56,y0-12);
+    // selected ingredients land in their layer
+    selected.forEach(function(id,idx){
+      var it=get(id);if(!it)return;
+      var ly=y0+it.layer*lh+lh*0.55;
+      var px=pad+50+((idx*97)%(Math.max(1,bw-100)));
+      ctx.fillStyle=it.color;
+      ctx.shadowColor=it.color;ctx.shadowBlur=14;
+      ctx.beginPath();ctx.arc(px,ly,7,0,6.284);ctx.fill();
+      ctx.shadowBlur=0;
+      ctx.fillStyle='rgba(255,255,255,.9)';ctx.font='700 8px sans-serif';ctx.textAlign='center';
+      ctx.fillText(it.n.slice(0,3),px,ly+20);ctx.textAlign='left';
+      // connector from top
+      ctx.strokeStyle=it.color+'66';ctx.setLineDash([3,4]);ctx.lineWidth=1;
+      ctx.beginPath();ctx.moveTo(px,y0-8);ctx.lineTo(px,ly-9);ctx.stroke();ctx.setLineDash([]);
+    });
+    // sparks animation
+    sparks=sparks.filter(function(s){return s.life>0;});
+    sparks.forEach(function(s){
+      s.y+=s.vy;s.life-=0.012;
+      ctx.globalAlpha=Math.max(0,s.life);ctx.fillStyle=s.color;
+      ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,6.284);ctx.fill();ctx.globalAlpha=1;
+    });
+  }
+
+  function drawNetwork(){
+    ctx.clearRect(0,0,W,H);
+    if(!selected.length){
+      ctx.fillStyle='rgba(255,255,255,.35)';ctx.font='12px sans-serif';ctx.textAlign='center';
+      ctx.fillText('选择成分后，这里显示它们的协同 / 冲突关系',W/2,H/2);ctx.textAlign='left';return;
+    }
+    var cx=W/2,cy=H/2,r=Math.min(W,H)*0.30;
+    var pos={};
+    selected.forEach(function(id,i){
+      var a=i/selected.length*Math.PI*2-Math.PI/2;
+      pos[id]={x:cx+Math.cos(a)*r,y:cy+Math.sin(a)*r};
+    });
+    // edges
+    RULES.forEach(function(rule){
+      if(!pair(rule.a,rule.b)||!pos[rule.a]||!pos[rule.b])return;
+      var p=pos[rule.a],q=pos[rule.b];
+      ctx.strokeStyle=rule.t==='good'?'rgba(127,229,160,.75)':rule.t==='warn'?'rgba(255,214,107,.7)':'rgba(255,91,124,.85)';
+      ctx.lineWidth=rule.t==='bad'?2.4:1.6;
+      ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.stroke();
+      var mx=(p.x+q.x)/2,my=(p.y+q.y)/2;
+      ctx.fillStyle=rule.t==='good'?'#7fe5a0':rule.t==='warn'?'#ffd66b':'#ff5b7c';
+      ctx.font='700 12px sans-serif';ctx.textAlign='center';
+      ctx.fillText(rule.t==='good'?'✓':rule.t==='warn'?'!':'✕',mx,my+4);
+      ctx.textAlign='left';
+    });
+    // nodes
+    selected.forEach(function(id){
+      var it=get(id),p=pos[id];
+      ctx.fillStyle='rgba(12,12,20,.95)';ctx.strokeStyle=it.color;ctx.lineWidth=2;
+      ctx.beginPath();ctx.arc(p.x,p.y,22,0,6.284);ctx.fill();ctx.stroke();
+      ctx.fillStyle=it.color;ctx.shadowColor=it.color;ctx.shadowBlur=12;
+      ctx.beginPath();ctx.arc(p.x,p.y,7,0,6.284);ctx.fill();ctx.shadowBlur=0;
+      ctx.fillStyle='rgba(255,255,255,.9)';ctx.font='700 10px sans-serif';ctx.textAlign='center';
+      ctx.fillText(it.n.slice(0,4),p.x,p.y+36);ctx.textAlign='left';
+    });
+  }
+
+  function loop(){raf=requestAnimationFrame(loop);
+    if(mode==='skin')drawSkin();else drawNetwork();
+  }
+
+  /* ---------- result panel ---------- */
+  function renderResult(){
+    if(!selected.length){
+      resultEl.innerHTML='<h2>实时分析</h2><div class="verdict" style="color:var(--muted)">'+
+        '从左侧选择成分，这里会实时绘制皮肤作用层次、配伍网络、pH 适配与早晚方案。</div>'+
+        '<div style="margin-top:14px;text-align:center;color:var(--muted);font-size:10px">'+
+        '<div style="font-size:30px;margin-bottom:8px">🧴</div>等待配方…</div>';
+      return;
+    }
+    var cards=[],score=100,good=0,bad=0,warn=0;
+    RULES.forEach(function(rule){
+      if(!pair(rule.a,rule.b))return;
+      var a=get(rule.a).n,b=get(rule.b).n;
+      cards.push('<div class="verdict '+rule.t+'"><b>'+(rule.t==='bad'?'⚠ ':rule.t==='warn'?'! ':'✓ ')+rule.title+'</b><br>'+rule.text+'</div>');
+      if(rule.t==='bad'){bad++;score-=22;}else if(rule.t==='warn'){warn++;score-=9;}else{good++;score+=4;}
+    });
+    score=Math.max(5,Math.min(100,score));
+    var ph=selected.reduce(function(s,id){return s+get(id).ph;},0)/selected.length;
+    var phPos=Math.max(0,Math.min(100,(ph/14)*100));
+    var am=[],pm=[];
+    selected.forEach(function(id){var it=get(id);
+      if(it.time==='早')am.push(it.n);else if(it.time==='晚')pm.push(it.n);else{am.push(it.n);pm.push(it.n);}});
+    var cls=score>=80?'good':score>=55?'warn':'bad';
+    resultEl.innerHTML='<h2>实时分析</h2>'+
+      '<div class="score"><b style="color:'+(cls==='good'?'var(--green)':cls==='warn'?'var(--amber)':'var(--pink)')+'">'+score+'</b><span>/ 100</span></div>'+
+      '<div class="ph-wrap"><div style="font-size:10px;color:var(--muted);margin-bottom:6px">'+
+      '平均 pH ≈ <b style="color:var(--amber)">'+ph.toFixed(1)+'</b> · 皮肤健康区间 4.5–6.5</div>'+
+      '<div class="ph-bar"><span class="ph-pin" style="left:'+phPos+'%"></span></div>'+
+      '<div class="ph-labels"><span>0 酸</span><span>7 中性</span><span>14 碱</span></div></div>'+
+      cards.join('')+
+      '<div class="timeline"><h2>使用顺序</h2>'+
+      '<div class="tl-row"><div class="tl-badge">☀️</div><div class="tl-body"><div class="tl-title">早间 · 防护为主</div>'+
+      '<div class="tl-items">洁面 → <b>'+(am.join(' → ')||'基础保湿')+'</b> → 防晒</div></div></div>'+
+      '<div class="tl-row"><div class="tl-badge">🌙</div><div class="tl-body"><div class="tl-title">晚间 · 修护为主</div>'+
+      '<div class="tl-items">洁面 → <b>'+(pm.join(' → ')||'基础保湿')+'</b></div></div></div></div>'+
+      '<div class="notes">统计：协同 '+good+' · 留意 '+warn+' · 冲突 '+bad+'<br>科普演示，不构成医疗建议；敏感肌请先做局部测试。</div>';
+  }
+
+  window.addEventListener('resize',function(){resize();});
+  resize();renderShelf();renderResult();
+  legendEl.innerHTML='<div><i style="background:var(--pink)"></i>成分作用位置</div><div><i style="background:var(--green)"></i>协同</div>';
+  loop();
+})();
+</script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<!-- POLISH:JS:START -->
+<script>
+(function(){
+  'use strict';
+  if(window.__polishReady)return;
+  window.__polishReady=true;
+  var st=document.createElement('style');
+  st.textContent='@keyframes pl-ripple{to{transform:scale(1);opacity:0}}';
+  document.head.appendChild(st);
+  document.addEventListener('pointerdown',function(e){
+    var t=e.target&&e.target.closest?e.target.closest('.act.primary,.chip,.reagent,.tabs button'):null;
+    if(!t)return;
+    var rect=t.getBoundingClientRect();
+    var size=Math.max(rect.width,rect.height)*2.4;
+    var r=document.createElement('span');
+    r.style.cssText='position:absolute;border-radius:50%;pointer-events:none;background:rgba(255,255,255,.30);transform:scale(0);animation:pl-ripple .55s ease-out forwards;z-index:0';
+    r.style.width=size+'px';r.style.height=size+'px';
+    r.style.left=(e.clientX-rect.left-size/2)+'px';
+    r.style.top=(e.clientY-rect.top-size/2)+'px';
+    if(getComputedStyle(t).position==='static')t.style.position='relative';
+    var prev=t.style.overflow;
+    t.style.overflow='hidden';
+    t.appendChild(r);
+    setTimeout(function(){if(r.parentNode)r.parentNode.removeChild(r);t.style.overflow=prev;},620);
+  });
+})();
+</script>
+<!-- POLISH:JS:END -->
+
+</body>
+</html>

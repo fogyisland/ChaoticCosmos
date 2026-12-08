@@ -252,7 +252,7 @@ export async function createBody({ scene, camera, renderer }) {
       orb.sprite.userData.texture.dispose();
       // 子标签是 planetSprite 的子节点,dispose 子级要单独走
       for (const child of orb.sprite.children) {
-        child.material?.dispose?.();
+        child.material?.map?.dispose?.(); child.material?.dispose?.();
         child.userData?.texture?.dispose?.();
       }
     }
@@ -267,11 +267,11 @@ export async function createBody({ scene, camera, renderer }) {
     companionSprite.material.dispose();
     companionSprite.userData.texture.dispose();
     for (const child of [...companionSprite.children]) {
-      child.material?.dispose?.();
+      child.material?.map?.dispose?.(); child.material?.dispose?.();
       child.geometry?.dispose?.();           // Mesh 才有,没设就跳过
       child.userData?.texture?.dispose?.();  // Sprite 才有
       for (const grandchild of [...child.children]) {
-        grandchild.material?.dispose?.();
+        grandchild.material?.map?.dispose?.(); child.material?.dispose?.();
         grandchild.userData?.texture?.dispose?.();
       }
     }

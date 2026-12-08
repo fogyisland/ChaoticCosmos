@@ -1,5 +1,24 @@
 // vibecomos/src/modules/_shared/orbitControls.js
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { easeInOutCubic } from '../../utils/tween.js';
+import { lerpPose, normalizePose } from '../../utils/cameraPoses.js';
+
+// The most recently attached rig. Modules own their own camera/controls
+// and tear them down on switch, but ModuleView needs the outgoing pose
+// before that happens (and the incoming rig right after mount). Tracking
+// the latest rig here keeps that handoff independent of each module's
+// controller shape — no per-module API changes required.
+let latestRig = null;
+
+/** @returns {object|null} the most recently attached camera rig */
+export function getActiveCameraRig() {
+  return latestRig;
+}
+
+/** Drop the reference after a module unmounts (its controls are disposed). */
+export function clearActiveCameraRig() {
+  latestRig = null;
+}
 
 /**
  * Attach OrbitControls to a renderer canvas and a camera looking at `target`.
@@ -9,10 +28,16 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
  *   - `setZoom(multiplier)` scales camera distance from target. Pass the
  *     desired absolute zoom (1 = captured baseDistance) — successive
  *     calls compose as absolute, not relative.
+ *   - `getPose()` / `applyPose()` / `tweenFromPose()` — module-switch camera
+ *     handoff (position + target), driven by ModuleView.
  *
  * Wheel zoom on the canvas works natively; the slider is the canonical reset knob.
  */
 export function attachOrbitControls(camera, renderer, target = [0, 0, 0]) {
+  // A stale entrance tween from the previous module must never keep writing
+  // into a disposed canvas after the handoff.
+  if (latestRig && latestRig.cancelEntrance) latestRig.cancelEntrance();
+
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
@@ -46,5 +71,62 @@ export function attachOrbitControls(camera, renderer, target = [0, 0, 0]) {
     controls.update();
   }
 
-  return { controls, setZoom };
+  let entranceRaf = null;
+
+  function cancelEntrance() {
+    if (entranceRaf !== null) {
+      cancelAnimationFrame(entranceRaf);
+      entranceRaf = null;
+    }
+  }
+
+  function applyPose(pose) {
+    const next = normalizePose(pose);
+    if (!next) return;
+    camera.position.set(next.position[0], next.position[1], next.position[2]);
+    controls.target.set(next.target[0], next.target[1], next.target[2]);
+    controls.update();
+  }
+
+  function getPose() {
+    return {
+      position: [camera.position.x, camera.position.y, camera.position.z],
+      target: [controls.target.x, controls.target.y, controls.target.z],
+    };
+  }
+
+  /**
+   * Ease camera position + orbit target from the outgoing module's pose to
+   * this module's canonical pose. Invalid/missing source poses snap.
+   */
+  function tweenFromPose(fromPose, toPose, durationSeconds = 0.8) {
+    cancelEntrance();
+    const to = normalizePose(toPose);
+    if (!to) return;
+    const from = normalizePose(fromPose);
+    if (!from) {
+      applyPose(to);
+      return;
+    }
+    const duration = Number.isFinite(durationSeconds) && durationSeconds > 0
+      ? durationSeconds
+      : 0.8;
+    const start = performance.now();
+    function step(now) {
+      const k = Math.min(1, (now - start) / (duration * 1000));
+      const pose = lerpPose(from, to, easeInOutCubic(k));
+      if (pose) {
+        camera.position.set(pose.position[0], pose.position[1], pose.position[2]);
+        controls.target.set(pose.target[0], pose.target[1], pose.target[2]);
+        controls.update();
+      }
+      if (k < 1) entranceRaf = requestAnimationFrame(step);
+      else entranceRaf = null;
+    }
+    entranceRaf = requestAnimationFrame(step);
+  }
+
+  const rig = { controls, setZoom, getPose, applyPose, tweenFromPose, cancelEntrance };
+  latestRig = rig;
+  return rig;
 }

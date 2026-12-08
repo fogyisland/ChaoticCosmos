@@ -180,94 +180,90 @@ export function makeDerivs(params) {
   const startR = SOFT_BOUNDARY_START * R;
   const spanR = R - startR;
   const K = SOFT_BOUNDARY_K;
-  return (state) => {
-    const d = new Float64Array(NUM_STATE);
-    // velocities -> position derivatives
+  return (state, out) => {
+    const d = out || new Float64Array(NUM_STATE);
     const vOff = NUM_BODIES * 3;
-    for (let i = 0; i < NUM_BODIES; i++) {
-      d[i * 3 + 0] = state[vOff + i * 3 + 0];
-      d[i * 3 + 1] = state[vOff + i * 3 + 1];
-      d[i * 3 + 2] = state[vOff + i * 3 + 2];
+    // velocities -> position derivatives; zero out acceleration slots
+    for (let i = 0; i < vOff; i++) {
+      d[i] = state[vOff + i];
+      d[vOff + i] = 0;
     }
-    // Tether mode needs to know where the planet is before we know
-    // which star is nearest — precompute the nearest star index and
-    // distance in a single pass over the three stars.
-    let tetherNearestIdx = -1;
-    let tetherD2 = 0;
+
+    // Symmetric all-pair gravity (6 pairs instead of 12)
+    for (let i = 0; i < NUM_BODIES; i++) {
+      const ix = i * 3;
+      const xi = state[ix + 0], yi = state[ix + 1], zi = state[ix + 2];
+      const mi = (i === 3) ? planetMass : MASSES[i];
+      for (let j = i + 1; j < NUM_BODIES; j++) {
+        const jx = j * 3;
+        const dx = xi - state[jx + 0];
+        const dy = yi - state[jx + 1];
+        const dz = zi - state[jx + 2];
+        const r2 = dx * dx + dy * dy + dz * dz + soft2(i, j);
+        const inv3 = G / (Math.sqrt(r2) * r2);
+        const mj = (j === 3) ? planetMass : MASSES[j];
+        const fi = mj * inv3;
+        const fj = mi * inv3;
+        d[vOff + ix + 0] -= fi * dx;
+        d[vOff + ix + 1] -= fi * dy;
+        d[vOff + ix + 2] -= fi * dz;
+        d[vOff + jx + 0] += fj * dx;
+        d[vOff + jx + 1] += fj * dy;
+        d[vOff + jx + 2] += fj * dz;
+      }
+    }
+
+    // Tether pull (planet only): zero inside TETHER_DEAD, linear ramp toward nearest star.
     if (planetMode === 'tethered') {
       const px = state[9], py = state[10], pz = state[11];
+      let nearestIdx = -1;
       let bestD2 = Infinity;
       for (let s = 0; s < STARS; s++) {
         const dx = px - state[s * 3 + 0];
         const dy = py - state[s * 3 + 1];
         const dz = pz - state[s * 3 + 2];
         const dd = dx * dx + dy * dy + dz * dz;
-        if (dd < bestD2) { bestD2 = dd; tetherNearestIdx = s; }
+        if (dd < bestD2) { bestD2 = dd; nearestIdx = s; }
       }
-      tetherD2 = bestD2;
-    }
-    // all-pair gravity with per-pair softening (see soft2() above)
-    for (let i = 0; i < NUM_BODIES; i++) {
-      let ax = 0, ay = 0, az = 0;
-      const ix = i * 3;
-      const xi = state[ix + 0], yi = state[ix + 1], zi = state[ix + 2];
-      for (let j = 0; j < NUM_BODIES; j++) {
-        if (i === j) continue;
-        const jx = j * 3;
-        const dx = xi - state[jx + 0];
-        const dy = yi - state[jx + 1];
-        const dz = zi - state[jx + 2];
-        const r2 = dx * dx + dy * dy + dz * dz + soft2(i, j);
-        // a = -G*m*dr / r^3  =>  inv3 = 1 / (r * r2)
-        const r = Math.sqrt(r2);
-        const inv3 = 1 / (r * r2);
-        const mj = (j === 3) ? planetMass : MASSES[j];
-        const k = G * mj * inv3;
-        ax -= k * dx;
-        ay -= k * dy;
-        az -= k * dz;
-      }
-      // Tether pull (planet only). Zero inside TETHER_DEAD, then a
-      // linear ramp toward the nearest star. Constant direction with
-      // growing magnitude, so the planet smoothly curves back into the
-      // stellar group rather than snapping.
-      if (i === 3 && planetMode === 'tethered' && tetherNearestIdx >= 0) {
-        const tetherD = Math.sqrt(tetherD2);
+      if (nearestIdx >= 0) {
+        const tetherD = Math.sqrt(bestD2);
         if (tetherD > TETHER_DEAD) {
-          const overshoot = tetherD - TETHER_DEAD;
-          const fmag = TETHER_K * overshoot;
-          const sx = state[tetherNearestIdx * 3 + 0];
-          const sy = state[tetherNearestIdx * 3 + 1];
-          const sz = state[tetherNearestIdx * 3 + 2];
-          ax += fmag * (sx - xi) / tetherD;
-          ay += fmag * (sy - yi) / tetherD;
-          az += fmag * (sz - zi) / tetherD;
+          const fmag = TETHER_K * (tetherD - TETHER_DEAD) / tetherD;
+          d[vOff + 9]  += fmag * (state[nearestIdx * 3 + 0] - px);
+          d[vOff + 10] += fmag * (state[nearestIdx * 3 + 1] - py);
+          d[vOff + 11] += fmag * (state[nearestIdx * 3 + 2] - pz);
         }
       }
-      // Soft boundary pull. Zero inside r=startR, smoothly growing to
-      // K at r=R, then capped beyond R so a runaway body can't
-      // experience an unbounded acceleration spike. The force is
-      // always directed at the origin, so it never adds angular
-      // momentum to the system.
+    }
+
+    // Soft boundary pull toward origin beyond r = startR
+    for (let i = 0; i < NUM_BODIES; i++) {
+      const ix = i * 3;
+      const xi = state[ix + 0], yi = state[ix + 1], zi = state[ix + 2];
       const rNow = Math.sqrt(xi * xi + yi * yi + zi * zi);
       if (rNow > startR) {
-        const overshoot = Math.min(rNow - startR, spanR * 1.5) / spanR; // clamp at 1.5x
-        const fmag = K * overshoot * overshoot;
-        const invR = 1 / rNow;
-        ax -= fmag * xi * invR;
-        ay -= fmag * yi * invR;
-        az -= fmag * zi * invR;
+        const overshoot = Math.min(rNow - startR, spanR * 1.5) / spanR;
+        const fmag = (K * overshoot * overshoot) / rNow;
+        d[vOff + ix + 0] -= fmag * xi;
+        d[vOff + ix + 1] -= fmag * yi;
+        d[vOff + ix + 2] -= fmag * zi;
       }
-      d[vOff + ix + 0] = ax;
-      d[vOff + ix + 1] = ay;
-      d[vOff + ix + 2] = az;
     }
     return d;
   };
 }
 
+const RK4_SCRATCH = {
+  half: new Float64Array(NUM_STATE),
+  full: new Float64Array(NUM_STATE),
+  k1: new Float64Array(NUM_STATE),
+  k2: new Float64Array(NUM_STATE),
+  k3: new Float64Array(NUM_STATE),
+  k4: new Float64Array(NUM_STATE),
+};
+
 export function stepThreeBody(state, params, dt) {
-  rk4Step(makeDerivs(params), state, dt);
+  rk4Step(makeDerivs(params), state, dt, RK4_SCRATCH);
   // COM normalization runs after each substep so the slow center-of-mass
   // drift the 3-body chaos accumulates over time is removed continuously
   // (rather than only when the user notices the scene has wandered off).

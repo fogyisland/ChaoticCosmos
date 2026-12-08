@@ -4,6 +4,9 @@ import { createThreeBodyRenderer } from './render.js';
 import { createEraDetector } from './eraDetector.js';
 import { detectScenarios } from './scenarioDetector.js';
 import { createFlyingStarTracker } from './flyingStarTracker.js';
+import { createLyapunovTracker } from './lyapunovTracker.js';
+import { createPoincareTracker } from './poincareTracker.js';
+import { createChaosOverlay } from './chaosOverlay.js';
 
 export function createThreeBody(el, opts = {}) {
   const r = createThreeBodyRenderer(el);
@@ -111,6 +114,7 @@ export function createThreeBody(el, opts = {}) {
   // the left with diag on top, so a flex column wrapper owns the
   // positioning and the two children just stack.
   const leftStack = document.createElement('div');
+  leftStack.classList.add('tb-left-stack');
   leftStack.style.cssText = `
     position: absolute;
     left: 12px;
@@ -129,7 +133,12 @@ export function createThreeBody(el, opts = {}) {
   // index.js without crossing the renderer boundary. Sits at the bottom-
   // left corner; the entire
   // UI lives on the left edge and the scene is unobstructed.
+  //
+  // Wrap into tb-panel-wrap (header + body) so mobile users can collapse
+  // the panel — otherwise the two leftStack panels eat most of the
+  // viewport on phones and obscure the simulation.
   const civHud = document.createElement('div');
+  civHud.classList.add('tb-panel-wrap', 'tb-panel-wrap--civ');
   civHud.style.cssText = `
     padding: 8px 12px;
     background: rgba(20,20,26,0.6);
@@ -143,6 +152,13 @@ export function createThreeBody(el, opts = {}) {
     min-width: min(200px, calc(100vw - 24px));
     max-width: min(300px, calc(100vw - 24px));
   `;
+  const civHudHeader = document.createElement('div');
+  civHudHeader.classList.add('tb-panel-header');
+  civHudHeader.innerHTML = '<span>🏛️ 三体文明</span><span class="tb-panel-chev" aria-hidden="true">▼</span>';
+  const civHudBody = document.createElement('div');
+  civHudBody.classList.add('tb-panel-body');
+  civHud.appendChild(civHudHeader);
+  civHud.appendChild(civHudBody);
 
   // Live diagnostic panel — sits on the left edge, above civHud in the
   // leftStack flex column. Shows current era, planet temperature
@@ -155,6 +171,7 @@ export function createThreeBody(el, opts = {}) {
   // cascades from the flex wrapper and the scroll wheel + drag-scroll
   // both pass through to the canvas underneath.
   const diagPanel = document.createElement('div');
+  diagPanel.classList.add('tb-panel-wrap', 'tb-diag');
   diagPanel.style.cssText = `
     width: 260px;
     max-width: calc(100vw - 24px);
@@ -174,25 +191,81 @@ export function createThreeBody(el, opts = {}) {
   // max-height: calc(100vh - 600px) (小屏 clamp 到 0) 改成 30vh,
   // 否则诊断面板在 iPhone SE 之类的 568 高屏直接消失。布局由父级
   // flex column 控制,所以不再需要 .tb-panel-bottom 那条定位覆盖。
-  diagPanel.classList.add('tb-diag');
-  // Order matters in flex column — first DOM child is on top.
-  // diagPanel first (上), civHud second (下), per user request.
-  leftStack.appendChild(diagPanel);
+  const diagPanelHeader = document.createElement('div');
+  diagPanelHeader.classList.add('tb-panel-header');
+  diagPanelHeader.innerHTML = '<span>🌡️ 实时诊断</span><span class="tb-panel-chev" aria-hidden="true">▼</span>';
+  const diagPanelBody = document.createElement('div');
+  diagPanelBody.classList.add('tb-panel-body');
+  diagPanel.appendChild(diagPanelHeader);
+  diagPanel.appendChild(diagPanelBody);
+  // 用户要求实时诊断单独放在右上角,与三体文明分开。
+// 类 .tb-diag-top-right 始终挂着 (CSS 媒体查询决定 desktop 是 lil-gui
+// 下方,mobile 是顶部 ❓/录像 下方),但 dom 归属要走 el 而不是
+// leftStack —— leftStack 是 bottom-anchored flex column,会把面板
+// 拉到左下角,跟 CSS 定位打架。
+  diagPanel.classList.add('tb-diag-top-right');
+  el.appendChild(diagPanel);
   leftStack.appendChild(civHud);
+
+  // Mobile default: collapse both panels so they don't blanket the
+  // viewport. Desktop leaves them expanded. The CSS uses
+  // [data-collapsed] so toggling is just flipping that attribute.
+  const isMobile = () => window.matchMedia('(max-width: 767px)').matches;
+  if (isMobile()) {
+    diagPanel.dataset.collapsed = 'true';
+    civHud.dataset.collapsed = 'true';
+  } else {
+    diagPanel.dataset.collapsed = 'false';
+    civHud.dataset.collapsed = 'false';
+  }
+  // Re-evaluate on viewport changes (rotation, browser resize, desktop
+  // devtools toggle). matchMedia is cheap; this fires a handful of times
+  // per session, not per frame. diagPanel always lives in `el` (top-right
+  // via .tb-diag-top-right class, position handled by CSS media query);
+  // only the collapse state needs flipping.
+  const mobileQuery = window.matchMedia('(max-width: 767px)');
+  const onMobileQueryChange = () => {
+    diagPanel.dataset.collapsed = mobileQuery.matches ? 'true' : 'false';
+    civHud.dataset.collapsed = mobileQuery.matches ? 'true' : 'false';
+  };
+  mobileQuery.addEventListener('change', onMobileQueryChange);
+  // Tap-to-toggle. The wrapper has pointer-events:none (so the canvas
+  // underneath stays interactive), so the header has to opt back in.
+  diagPanelHeader.style.pointerEvents = 'auto';
+  civHudHeader.style.pointerEvents = 'auto';
+  const onDiagToggle = (e) => {
+    e.stopPropagation();
+    diagPanel.dataset.collapsed = diagPanel.dataset.collapsed === 'true' ? 'false' : 'true';
+  };
+  const onCivToggle = (e) => {
+    e.stopPropagation();
+    civHud.dataset.collapsed = civHud.dataset.collapsed === 'true' ? 'false' : 'true';
+  };
+  diagPanelHeader.addEventListener('click', onDiagToggle);
+  civHudHeader.addEventListener('click', onCivToggle);
 
   function hideCard() {
     card.style.display = 'none';
   }
-  // Click outside the card closes it.
-  el.addEventListener('click', (e) => {
+  // Click outside the card closes it. Named so dispose can remove it —
+  // `el` is reused by React across module switches, so an anonymous
+  // listener here would accumulate with every visit.
+  const onHostClick = (e) => {
     if (!card.contains(e.target) && e.target !== badge) hideCard();
-  });
+  };
+  el.addEventListener('click', onHostClick);
 
   // diagPanel is always visible — the header 📊 toggle was removed. The
   // formula content lives in the ❓ help modal.
 
   const eraDetector = createEraDetector(30);
   const flyingStarTracker = createFlyingStarTracker();
+  // Chaos diagnostics: online λ estimate + z=0 Poincaré section. Both are
+  // pure trackers (no DOM); the overlay owns its own canvas lifecycle.
+  const lyapunovTracker = createLyapunovTracker();
+  const poincareTracker = createPoincareTracker();
+  const chaosOverlay = createChaosOverlay(el);
+  let showChaosViz = true;
   let simT = 0; // simulation time, used as the era-detector's "now"
 
   // Civilization "phase" — what the 三体 people are physically doing
@@ -335,6 +408,10 @@ export function createThreeBody(el, opts = {}) {
   // multiple civilizations — a "high water mark" the user can compete
   // against. Reset only on full module reset.
   let longestStableEra = 0;
+  // Mirror for chaotic — shows how long the worst stretch of instability
+  // ever got before a stable/extreme transition. Symmetric design with
+  // longestStableEra so the user can see both sides of the era balance.
+  let longestChaoticEra = 0;
   const eraHistory = []; // [{simT, from, to}, ...] newest first
   const ERA_HISTORY_MAX = 5;
 
@@ -353,6 +430,12 @@ export function createThreeBody(el, opts = {}) {
       // as the end of the stable run.
       if (currentEra === 'stable' && dur > longestStableEra) {
         longestStableEra = dur;
+      }
+      // Mirror for chaotic: a chaotic era ends when transitioning to
+      // stable or extreme. Longest chaotic run is the longest stretch of
+      // instability the civilization had to endure before things broke.
+      if (currentEra === 'chaotic' && dur > longestChaoticEra) {
+        longestChaoticEra = dur;
       }
     }
     if (toEra !== currentEra) {
@@ -583,6 +666,7 @@ export function createThreeBody(el, opts = {}) {
     }
   });
 
+  let deathFlashTimer = null;
   function triggerDeath(reason) {
     // Capture the just-ended civilization's lifetime before resetting the
     // baseline — this number becomes the last line of 总纪元 (sum of past
@@ -609,7 +693,9 @@ export function createThreeBody(el, opts = {}) {
     deathOverlay.style.background = 'rgba(255, 0, 30, 0.30)';
     deathText.style.opacity = '1';
     deathText.style.transform = 'scale(1)';
-    setTimeout(() => {
+    if (deathFlashTimer !== null) clearTimeout(deathFlashTimer);
+    deathFlashTimer = setTimeout(() => {
+      deathFlashTimer = null;
       deathOverlay.style.background = 'rgba(255, 0, 30, 0)';
       deathText.style.opacity = '0';
       deathText.style.transform = 'scale(0.85)';
@@ -673,20 +759,21 @@ export function createThreeBody(el, opts = {}) {
 
     civHud.style.background = bgRgba;
     civHud.style.border = `${borderWidth} solid ${borderColor}`;
+    civHudHeader.style.color = civAccent;
     if (animation) {
       civHud.style.animation = animation.replace(/^animation:\s*/, '');
     } else {
       civHud.style.animation = '';
     }
 
-    civHud.innerHTML = `
-      <div style="font-weight:600;color:${civAccent};margin-bottom:4px">${stateEmoji} 三体文明</div>
+    civHudBody.innerHTML = `
       <div style="display:flex;justify-content:space-between;gap:12px"><span style="opacity:0.7">状态:</span><span style="font-weight:600;color:${stateColor}">${stateLabel}</span></div>
       <div style="display:flex;justify-content:space-between;gap:12px;margin-top:2px"><span style="opacity:0.7">行动:</span><span style="font-weight:600;color:${phaseInfo.color}">${phaseInfo.emoji} ${phaseInfo.label}</span></div>
       <div style="display:flex;justify-content:space-between;gap:12px;margin-top:2px"><span style="opacity:0.7">存续:</span><span style="font-family:monospace;color:${valueColor}">${survivalSec} 纪元</span></div>
       <div style="display:flex;justify-content:space-between;gap:12px;margin-top:2px"><span style="opacity:0.7">轮回:</span><span style="font-family:monospace;color:${deaths > 0 ? '#ff6688' : '#888'}">${deathsLabel}</span></div>
       <div style="display:flex;justify-content:space-between;gap:12px;margin-top:2px"><span style="opacity:0.7">总纪元:</span><span style="font-family:monospace;color:${totalEraSec > 0 ? '#ffd54f' : '#888'}">${totalEraLabel} 纪元</span></div>
       <div style="display:flex;justify-content:space-between;gap:12px;margin-top:2px"><span style="opacity:0.7">最长恒纪元:</span><span style="font-family:monospace;color:${longestStableEra > 0 ? '#66ffcc' : '#888'}">${longestStableEra > 0 ? longestStableEra.toFixed(1) + ' 纪元' : '尚未出现'}</span></div>
+      <div style="display:flex;justify-content:space-between;gap:12px;margin-top:2px"><span style="opacity:0.7">最长乱纪元:</span><span style="font-family:monospace;color:${longestChaoticEra > 0 ? '#ffaa00' : '#888'}">${longestChaoticEra > 0 ? longestChaoticEra.toFixed(1) + ' 纪元' : '尚未出现'}</span></div>
     `;
   }
 
@@ -702,6 +789,9 @@ export function createThreeBody(el, opts = {}) {
     const currentEraLabel = isExtreme ? '极端' : (eraState ? eraLabelMap[eraState] : '测量中…');
     const currentColor = isExtreme ? '#ff3860' : (eraState === 'chaotic' ? '#ffaa00' : (eraState === 'stable' ? '#66ffcc' : '#888'));
     const timeInEra = currentEra !== null ? (simT - currentEraStartedAt).toFixed(1) : '0.0';
+    // Reflect era color on the panel header so collapsed mobile users
+    // can read the era at a glance (the body is hidden by then).
+    diagPanelHeader.style.color = currentColor;
 
     const historyRows = eraHistory.map((h) => {
       const fromLbl = eraLabelMap[h.from] || h.from;
@@ -737,8 +827,7 @@ export function createThreeBody(el, opts = {}) {
       `;
     }).join('');
 
-    diagPanel.innerHTML = `
-      <div style="font-weight:600;color:#5fd0ff;margin-bottom:6px;font-size:12px">🌡️ 实时诊断</div>
+    diagPanelBody.innerHTML = `
       <div style="display:flex;justify-content:space-between;gap:8px"><span style="opacity:0.7">纪元:</span><span style="color:${currentColor};font-weight:600">${currentEraLabel}</span></div>
       <div style="display:flex;justify-content:space-between;gap:8px;margin-top:2px"><span style="opacity:0.7">行动:</span><span style="font-weight:600;color:${phaseInfo.color}">${phaseInfo.emoji} ${phaseInfo.label}</span></div>
       <div style="display:flex;justify-content:space-between;gap:8px;margin-top:2px"><span style="opacity:0.7">温度指数:</span><span style="font-family:monospace;color:${tempInfo.color}">${T.toFixed(1)} (${tempInfo.label})</span></div>
@@ -769,9 +858,13 @@ export function createThreeBody(el, opts = {}) {
     ];
   }
 
-  let raf;
+  let raf = 0;
   const frame = (now) => {
-    const real = (now - last) / 1000;
+    if (document.hidden) {
+      raf = 0;
+      return;
+    }
+    const real = Math.min(0.1, (now - last) / 1000);
     last = now;
     if (started) {
       acc += real * speed;
@@ -779,12 +872,18 @@ export function createThreeBody(el, opts = {}) {
       while (acc > 0) {
         stepThreeBody(state, params, SUB_DT);
         simT += SUB_DT;
+        // Trackers run once per physics sub-step (not per frame) so high
+        // time multipliers never skip a z=0 crossing or bias the λ estimate.
+        lyapunovTracker.update(state, params, SUB_DT);
+        poincareTracker.update(state, simT);
         if (isEscaped(state)) {
           // numerical blowup safety: recycle to initial state
           state = initialState(chaos);
           simT = 0;
           eraDetector.reset();
           flyingStarTracker.reset();
+          lyapunovTracker.reset();
+          poincareTracker.reset();
           r.reset();
           acc = 0;
           deaths = 0;
@@ -800,16 +899,16 @@ export function createThreeBody(el, opts = {}) {
           currentEra = null;
           currentEraStartedAt = 0;
           longestStableEra = 0;
+          longestChaoticEra = 0;
           civCurrentPhase = 'emerging';
           civHistory.length = 0;
           civRehydrationT = null;
           break;
         }
-        const bodies = snapshotBodies();
-        r.pushTrails(bodies);
-        r.setBodies(bodies);
+        r.pushTrails(snapshotBodies());
         acc -= SUB_DT;
       }
+      r.setBodies(snapshotBodies());
       const era = eraDetector.classify(planetBaryDist(state), minStarDist(state), countHeatingStars(state), simT);
       // flyingStarTracker needs an updated state each frame regardless of era
       // so its history stays continuous.
@@ -886,8 +985,18 @@ export function createThreeBody(el, opts = {}) {
       updateDiagPanel('warmup', false);
     }
     r.render();
+    if (showChaosViz) {
+      chaosOverlay.draw(lyapunovTracker.getStats(), poincareTracker.getPoints());
+    }
     raf = requestAnimationFrame(frame);
   };
+  const onVisibility = () => {
+    if (!document.hidden && !raf) {
+      last = performance.now();
+      raf = requestAnimationFrame(frame);
+    }
+  };
+  document.addEventListener('visibilitychange', onVisibility);
   raf = requestAnimationFrame(frame);
 
   return {
@@ -898,6 +1007,10 @@ export function createThreeBody(el, opts = {}) {
     setZoom(v) { r.setZoom(v); },
     setStarSize(which, radius) { r.setStarSize(which, radius); },
     setShowBodyNames(show) { r.setShowBodyNames(show); },
+    setShowChaosViz(show) {
+      showChaosViz = !!show;
+      chaosOverlay.setVisible(showChaosViz);
+    },
     setChaos(v) {
       chaos = v;
       // If we're idle (or paused), the user can re-roll the ICs live by
@@ -910,6 +1023,8 @@ export function createThreeBody(el, opts = {}) {
         simT = 0;
         eraDetector.reset();
         flyingStarTracker.reset();
+        lyapunovTracker.reset();
+        poincareTracker.reset();
         r.reset();
       }
     },
@@ -931,41 +1046,29 @@ export function createThreeBody(el, opts = {}) {
     isStarted() { return started; },
     toggleStart() {
       if (started) {
-        // reset path
-        state = initialState(chaos);
-        simT = 0;
-        eraDetector.reset();
-        flyingStarTracker.reset();
-        r.reset();
-        started = false;
-        deaths = 0;
-        lastDeathSimT = 0;
-        totalEraSec = 0;
-        extremeSince = null;
-        singleGrazingSince = null;
-        deathCooldownUntil = 0;
-        lastHotSimT = -Infinity;
-        lastColdSimT = -Infinity;
-        deathLog.length = 0;
-        eraHistory.length = 0;
-        currentEra = null;
-        currentEraStartedAt = 0;
-        longestStableEra = 0;
-        civCurrentPhase = 'emerging';
-        civHistory.length = 0;
-        civRehydrationT = null;
+        this.reset();
       } else {
         started = true;
+        opts.onStateChange?.(started);
       }
       return started;
     },
-    pause() { started = false; },
-    resume() { started = true; last = performance.now(); },
+    pause() {
+      started = false;
+      opts.onStateChange?.(started);
+    },
+    resume() {
+      started = true;
+      last = performance.now();
+      opts.onStateChange?.(started);
+    },
     reset() {
       state = initialState(chaos);
       simT = 0;
       eraDetector.reset();
       flyingStarTracker.reset();
+      lyapunovTracker.reset();
+      poincareTracker.reset();
       r.reset();
       started = false;
       deaths = 0;
@@ -981,17 +1084,29 @@ export function createThreeBody(el, opts = {}) {
       currentEra = null;
       currentEraStartedAt = 0;
       longestStableEra = 0;
+      longestChaoticEra = 0;
       civCurrentPhase = 'emerging';
       civHistory.length = 0;
       civRehydrationT = null;
+      opts.onStateChange?.(started);
     },
     dispose() {
       cancelAnimationFrame(raf);
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (deathFlashTimer !== null) clearTimeout(deathFlashTimer);
+      el.removeEventListener('click', onHostClick);
+      mobileQuery.removeEventListener('change', onMobileQueryChange);
+      diagPanelHeader.removeEventListener('click', onDiagToggle);
+      civHudHeader.removeEventListener('click', onCivToggle);
       r.dispose();
+      chaosOverlay.dispose();
       if (el.contains(badge)) el.removeChild(badge);
       if (el.contains(card)) el.removeChild(card);
       if (el.contains(deathOverlay)) el.removeChild(deathOverlay);
       if (el.contains(leftStack)) el.removeChild(leftStack);
+      // diagPanel is appended directly to `el` (not leftStack) for its
+      // top-right CSS positioning — it was leaking on every module switch.
+      if (el.contains(diagPanel)) el.removeChild(diagPanel);
     },
   };
 }

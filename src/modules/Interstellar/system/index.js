@@ -216,12 +216,11 @@ export async function createBody({ scene, camera, renderer, controls, onSwitchTa
 
   function makeTrail(colorHex) {
     const trailPos = new Float32Array(TRAIL_LEN * 3);
-    for (let i = 0; i < TRAIL_LEN; i++) trailPos[i * 3 + 1] = 0.04;  // 悬浮在盘面上
     const planetCol = new THREE.Color(colorHex);
     const trailCol = new Float32Array(TRAIL_LEN * 3);
     for (let i = 0; i < TRAIL_LEN; i++) {
       const t = i / (TRAIL_LEN - 1);
-      const fade = 0.4 + 0.6 * t * t;
+      const fade = 0.15 + 0.85 * t * t;
       trailCol[i * 3 + 0] = planetCol.r * fade;
       trailCol[i * 3 + 1] = planetCol.g * fade;
       trailCol[i * 3 + 2] = planetCol.b * fade;
@@ -231,25 +230,41 @@ export async function createBody({ scene, camera, renderer, controls, onSwitchTa
     posAttr.setUsage(THREE.DynamicDrawUsage);
     trailGeo.setAttribute('position', posAttr);
     trailGeo.setAttribute('color', new THREE.BufferAttribute(trailCol, 3));
-    const trail = new THREE.Points(trailGeo, new THREE.PointsMaterial({
-      size: 5, sizeAttenuation: false, vertexColors: true,
-      transparent: true, opacity: 0.9,
-      blending: THREE.AdditiveBlending, depthWrite: false,
+    trailGeo.setDrawRange(0, 0);
+    const trail = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
     }));
     trail.frustumCulled = false;
     return { trail, posArr: trailPos, posAttr };
   }
 
+  function makeOrbitRing(rx, rz, colorHex, opacity = 0.50) {
+    const pts = [];
+    for (let i = 0; i <= 96; i++) {
+      const a = (i / 96) * Math.PI * 2;
+      pts.push(new THREE.Vector3(Math.cos(a) * rx, 0, Math.sin(a) * rz));
+    }
+    const curve = new THREE.CatmullRomCurve3(pts, true);
+    return new THREE.Mesh(
+      new THREE.TubeGeometry(curve, 96, 0.024, 6, true),
+      new THREE.MeshBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+  }
+
   for (const p of PLANET_DEFS) {
     if (p.type === 'simple') {
       // 米勒:简单圆轨道
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(p.orbitR - 0.015, p.orbitR + 0.015, 96),
-        new THREE.MeshBasicMaterial({
-          color: 0x707888, transparent: true, opacity: 0.45, side: THREE.DoubleSide,
-        }),
-      );
-      ring.rotation.x = -Math.PI / 2;
+      const ring = makeOrbitRing(p.orbitR, p.orbitR, p.color, 0.50);
       group.add(ring);
       orbitLines.push(ring);
 
@@ -287,18 +302,7 @@ export async function createBody({ scene, camera, renderer, controls, onSwitchTa
       orbitGroup.rotation.x = p.tilt;
       group.add(orbitGroup);
 
-      // 用 EllipseCurve 生成 ring 顶点(直接用 RingGeometry 不能椭圆,只能圆)。
-      // 不过 RingGeometry innerR/outerR 是圆的,这里为了视觉可读性,先用圆环
-      // 作为"倾斜轨道"的近似 —— 用户看到的是一个倾斜的圆,planet 在其
-      // 上公转时按 (rx, rz) 偏心缩放,合成出椭圆轨迹。
-      const avgR = (p.rx + p.rz) / 2;
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(avgR - 0.015, avgR + 0.015, 96),
-        new THREE.MeshBasicMaterial({
-          color: 0x707888, transparent: true, opacity: 0.45, side: THREE.DoubleSide,
-        }),
-      );
-      ring.rotation.x = -Math.PI / 2;  // 在 group 局部空间水平
+      const ring = makeOrbitRing(p.rx, p.rz, p.color, 0.50);
       orbitGroup.add(ring);
       orbitLines.push(ring);
 
@@ -331,13 +335,7 @@ export async function createBody({ scene, camera, renderer, controls, onSwitchTa
     else if (p.type === 'binary') {
       // 爱德蒙斯:双星系统 —— 伴星绕黑洞 + 爱德蒙斯绕伴星
       // 外圈环:伴星绕黑洞的轨道(很慢)
-      const companionRing = new THREE.Mesh(
-        new THREE.RingGeometry(p.companionR - 0.015, p.companionR + 0.015, 96),
-        new THREE.MeshBasicMaterial({
-          color: 0x8c7050, transparent: true, opacity: 0.4, side: THREE.DoubleSide,
-        }),
-      );
-      companionRing.rotation.x = -Math.PI / 2;
+      const companionRing = makeOrbitRing(p.companionR, p.companionR, 0xd4a46a, 0.45);
       group.add(companionRing);
       orbitLines.push(companionRing);
 
@@ -586,21 +584,26 @@ export async function createBody({ scene, camera, renderer, controls, onSwitchTa
       // binary 类型的位置在上面的 binaryGroups 循环已经更新,这里不用再算
       // 行星本体自转 —— 米勒潮汐锁定不自转,曼恩/爱德蒙斯正常昼夜周期。
       if (ud.id !== 'miller') planet.rotation.y += 0.3 * dt;
-      // 尾迹:右移一格(buffer 里 0 是最老的,TRAIL_LEN-1 是最新的),
-      // 在尾部写入当前行星的**世界位置**(binary 行星在子 group 里,
-      // localToWorld 才能拿到真实坐标)。每帧 O(TRAIL_LEN) 移位。
+      // 尾迹:首次更新时先用当前位置填满整条缓冲，避免 (0,0,0) 原点假连线；
+      // 保留世界 Y 坐标，使曼恩星的倾斜椭圆尾迹与轨道完全贴合。
       planet.getWorldPosition(ud.worldPos);
       const arr = ud.trailPos;
-      for (let i = 0; i < TRAIL_LEN - 1; i++) {
-        const dst = i * 3, src = (i + 1) * 3;
-        arr[dst]     = arr[src];
-        arr[dst + 1] = arr[src + 1];
-        arr[dst + 2] = arr[src + 2];
+      if (!ud.trailSeeded) {
+        for (let i = 0; i < TRAIL_LEN; i++) {
+          arr[i * 3 + 0] = ud.worldPos.x;
+          arr[i * 3 + 1] = ud.worldPos.y;
+          arr[i * 3 + 2] = ud.worldPos.z;
+        }
+        ud.trailSeeded = true;
+        const trailObj = trailLines[planetMeshes.indexOf(planet)];
+        trailObj?.geometry.setDrawRange(0, TRAIL_LEN);
+      } else {
+        arr.copyWithin(0, 3, TRAIL_LEN * 3);
+        const tail = (TRAIL_LEN - 1) * 3;
+        arr[tail]     = ud.worldPos.x;
+        arr[tail + 1] = ud.worldPos.y;
+        arr[tail + 2] = ud.worldPos.z;
       }
-      const tail = (TRAIL_LEN - 1) * 3;
-      arr[tail]     = ud.worldPos.x;
-      arr[tail + 1] = 0.04;  // 与初始化一致,悬浮在盘面之上
-      arr[tail + 2] = ud.worldPos.z;
       ud.trailAttr.needsUpdate = true;
     }
     wormholeUniforms.uTime.value = t;
@@ -611,6 +614,12 @@ export async function createBody({ scene, camera, renderer, controls, onSwitchTa
     infoPanel.dispose();
     timeBar.dispose();
     scene.remove(group);
+    // Name sprites (createNameSprite) keep their CanvasTexture on
+    // material.map; catch any label left on the group subtree here.
+    group.traverse((child) => {
+      child.material?.map?.dispose?.();
+      child.material?.dispose?.();
+    });
     gargantua.geometry.dispose();
     gargantua.material.dispose();
     photonRing.geometry.dispose();

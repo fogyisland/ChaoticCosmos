@@ -462,7 +462,7 @@ export async function createBody({ scene, camera, renderer, controls }) {
       sprite.userData.texture.dispose();
       // label 是 sprite 的子节点,dispose 单独走
       for (const child of sprite.children) {
-        child.material?.dispose?.();
+        child.material?.map?.dispose?.(); child.material?.dispose?.();
       }
     }
     for (const ringDef of Object.values(orbitRings)) {

@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>PhonicsFun · 声音与拼读乐园</title>
+<style>
+  :root{
+    --bg:#0b0b12;--panel:rgba(20,20,30,.78);--border:rgba(255,255,255,.10);
+    --text:#e7e7ea;--muted:rgba(231,231,234,.55);--red:#ff2442;--pink:#ff5b7c;
+    --green:#7fe5a0;--amber:#ffd66b;--blue:#5dade2;--purple:#a78bfa;--cyan:#22d3ee;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden}
+  body::before{content:"";position:fixed;inset:-25%;z-index:0;pointer-events:none;
+    background:radial-gradient(ellipse 34% 30% at 12% 6%,rgba(167,139,250,.18),transparent 70%),
+               radial-gradient(ellipse 30% 26% at 88% 94%,rgba(34,211,238,.12),transparent 70%)}
+  .app{position:relative;z-index:1;display:flex;flex-direction:column;height:100%;padding:8px;gap:7px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:0 0 auto;flex-wrap:wrap}
+  .title{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:800;white-space:nowrap}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--red);animation:pulse 2.4s infinite}
+  @keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 10px var(--red)}50%{opacity:.35;box-shadow:0 0 3px var(--red)}}
+  .tabs{display:flex;gap:3px;background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:999px;padding:3px;overflow-x:auto;max-width:100%}
+  .tabs button{border:none;background:transparent;color:var(--muted);font-size:10px;font-weight:700;
+    padding:6px 10px;border-radius:999px;cursor:pointer;white-space:nowrap;transition:.2s}
+  .tabs button.active{background:linear-gradient(135deg,var(--red),var(--pink));color:#fff;box-shadow:0 6px 20px -8px var(--red)}
+  .stats{display:flex;align-items:center;gap:8px;font:700 11px ui-monospace,Menlo,monospace;white-space:nowrap}
+  .stat{display:flex;align-items:center;gap:4px;padding:5px 8px;border-radius:99px;
+    background:rgba(255,255,255,.05);border:1px solid var(--border)}
+  .stat.star{color:var(--amber)} .stat.combo{color:var(--pink)}
+  main{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 228px;gap:7px}
+  .panel{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:13px;overflow-y:auto}
+  .panel h2{margin:0 0 9px;font-size:10px;letter-spacing:.14em;color:var(--muted);font-weight:700}
+  .stage{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0;text-align:center}
+  #wave{width:100%;height:150px;border-radius:10px;background:rgba(0,0,0,.2)}
+  .freq-big{font:800 42px/1 ui-monospace,Menlo,monospace;color:var(--blue);font-variant-numeric:tabular-nums}
+  .freq-big small{font-size:14px;color:var(--muted)}
+
+  /* letter cards */
+  .letter-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:5px;width:100%;max-width:640px}
+  .lcard{aspect-ratio:1;border-radius:11px;border:1px solid var(--border);background:rgba(255,255,255,.05);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;transition:.2s;
+    font:800 22px/1 ui-monospace,Menlo,monospace;color:#fff}
+  .lcard small{font-size:9px;color:var(--muted);margin-top:3px;font-weight:500}
+  .lcard:hover{transform:translateY(-3px) scale(1.04);border-color:var(--pink);box-shadow:0 12px 24px -12px var(--pink)}
+  .lcard:active{transform:scale(.94)}
+  .lcard.on{background:linear-gradient(145deg,var(--red),var(--pink));border-color:var(--pink);
+    box-shadow:0 0 26px -6px var(--red)}
+  .lcard.on small{color:rgba(255,255,255,.8)}
+
+  /* big letter spotlight */
+  .spotlight{height:150px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+  .spotlight-letter{font:900 92px/1 ui-monospace,Menlo,monospace;
+    background:linear-gradient(140deg,#fff,var(--amber),var(--pink));
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 10px 32px rgba(255,91,124,.4));animation:pop .4s cubic-bezier(.2,.9,.25,1.5)}
+  @keyframes pop{from{transform:scale(.4) rotate(-12deg);opacity:0}to{transform:none;opacity:1}}
+  .spotlight-word{font-size:12px;color:var(--muted)}
+
+  /* listen & choose */
+  .prompt{font-size:12px;color:var(--muted);margin-bottom:14px;line-height:1.7}
+  .listen-btn{width:76px;height:76px;border-radius:50%;border:1px solid rgba(93,173,226,.5);
+    background:radial-gradient(circle at 35% 30%,rgba(93,173,226,.3),rgba(93,173,226,.08));
+    font-size:28px;cursor:pointer;box-shadow:0 0 30px -10px var(--blue);transition:.2s;animation:breathe 2.4s infinite}
+  @keyframes breathe{0%,100%{box-shadow:0 0 24px -10px var(--blue)}50%{box-shadow:0 0 38px -6px var(--blue)}}
+  .listen-btn:active{transform:scale(.92)}
+  .choices{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:16px;max-width:520px}
+  .choice{min-width:96px;padding:13px 16px;border-radius:13px;border:1px solid var(--border);
+    background:rgba(255,255,255,.05);color:#fff;font:800 20px ui-monospace,Menlo,monospace;cursor:pointer;transition:.2s}
+  .choice:hover{transform:translateY(-3px);border-color:var(--purple);box-shadow:0 12px 26px -12px var(--purple)}
+  .choice.correct{background:rgba(127,229,160,.2);border-color:var(--green);color:var(--green);animation:pop .4s}
+  .choice.wrong{background:rgba(255,91,124,.16);border-color:var(--pink);color:var(--pink);animation:shake .35s}
+  @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+
+  /* blend builder */
+  .slots{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;margin:4px 0 14px}
+  .slot{min-width:74px;height:80px;border-radius:14px;border:2px dashed rgba(255,255,255,.22);
+    display:grid;place-items:center;font:800 34px ui-monospace,Menlo,monospace;color:var(--muted);
+    background:rgba(255,255,255,.03);transition:.2s;cursor:pointer}
+  .slot.filled{border-style:solid;border-color:var(--pink);color:#fff;background:rgba(255,91,124,.12);
+    box-shadow:0 0 24px -10px var(--pink)}
+  .slot.plus{border:none;background:none;font-size:22px;color:var(--muted);min-width:auto;height:auto;cursor:default}
+  .bank{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;max-width:560px}
+  .tile{min-width:46px;padding:9px 10px;border-radius:10px;border:1px solid var(--border);
+    background:rgba(255,255,255,.06);color:#fff;font:800 18px ui-monospace,Menlo,monospace;cursor:pointer;transition:.18s}
+  .tile:hover{transform:translateY(-3px);border-color:var(--amber)}
+  .tile:active{transform:scale(.93)}
+  .tile.vowel{color:var(--amber)} .tile.consonant{color:var(--blue)}
+  .blend-result{font:900 44px/1 ui-monospace,Menlo,monospace;letter-spacing:.06em;color:var(--amber);
+    margin-top:14px;min-height:52px;text-shadow:0 0 28px rgba(255,214,107,.3)}
+
+  /* word family */
+  .family-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:6px;width:100%;max-width:600px;margin-top:12px}
+  .wcard{padding:12px 8px;border-radius:12px;border:1px solid var(--border);background:rgba(255,255,255,.05);
+    font:800 18px ui-monospace,Menlo,monospace;cursor:pointer;transition:.2s}
+  .wcard:hover{transform:translateY(-3px);border-color:var(--cyan);box-shadow:0 10px 22px -12px var(--cyan)}
+  .wcard.new{background:rgba(34,211,238,.12);border-color:var(--cyan);color:var(--cyan)}
+  .rime-row{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:10px}
+  .rime{padding:8px 12px;border-radius:9px;border:1px solid rgba(255,214,107,.35);color:var(--amber);
+    font:700 14px ui-monospace,monospace;cursor:pointer;background:rgba(255,214,107,.07);transition:.18s}
+  .rime:hover,.rime.on{background:rgba(255,214,107,.2);transform:translateY(-2px)}
+
+  .act{padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:rgba(255,255,255,.08);
+    color:var(--text);font-size:11px;font-weight:700;cursor:pointer;transition:.18s}
+  .act:hover{background:rgba(255,255,255,.15);transform:translateY(-2px)}
+  .act:active{transform:scale(.95)}
+  .act.primary{background:linear-gradient(135deg,var(--red),var(--pink));border-color:var(--pink);color:#fff}
+  .row-controls{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:12px}
+  .score-line{font-size:10px;color:var(--muted);margin-top:10px;line-height:1.7}
+  .stars{color:var(--amber);letter-spacing:2px}
+  .confetti{position:fixed;inset:0;pointer-events:none;z-index:50}
+  @media(max-width:900px){main{grid-template-columns:1fr;grid-template-rows:minmax(260px,1fr) auto}}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/* ===== POLISH:LAYER (auto-injected by scripts/polish.mjs) ===== */
+:root{
+  --pl-accent:#ff2d55;
+  --pl-accent-2:#7c5cff;
+  --pl-cyan:#39e0ff;
+  --pl-shadow:0 22px 60px -30px rgba(0,0,0,.95);
+}
+html{scrollbar-color:rgba(255,255,255,.18) transparent}
+body::after{
+  content:"";
+  position:fixed;
+  inset:-25%;
+  z-index:0;
+  pointer-events:none;
+  background:
+    radial-gradient(ellipse 38% 30% at 14% 6%, rgba(124,92,255,.20), transparent 72%),
+    radial-gradient(ellipse 32% 28% at 86% 94%, rgba(57,224,255,.13), transparent 72%),
+    radial-gradient(ellipse 26% 22% at 72% 8%, rgba(255,45,85,.12), transparent 72%);
+  animation:pl-aurora 26s ease-in-out infinite alternate;
+}
+@keyframes pl-aurora{
+  from{transform:translate3d(-2%,-1%,0) scale(1)}
+  to{transform:translate3d(2%,1.5%,0) scale(1.1)}
+}
+.app{position:relative;z-index:1;isolation:isolate;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+html,body{overscroll-behavior-y:contain;-webkit-tap-highlight-color:transparent}
+button,input[type=range],.chip,.reagent,.act,.freq,.letter,.tabs button{touch-action:manipulation}
+
+/* Elevated glass surfaces with gradient hairline */
+.panel{
+  position:relative;
+  background:
+    linear-gradient(158deg, rgba(255,255,255,.07), rgba(255,255,255,.012) 46%),
+    rgba(15,15,23,.76);
+  border:1px solid rgba(255,255,255,.11);
+  box-shadow:var(--pl-shadow), inset 0 1px 0 rgba(255,255,255,.07);
+  -webkit-backdrop-filter:blur(16px) saturate(150%);
+  backdrop-filter:blur(16px) saturate(150%);
+}
+.panel::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  border-radius:inherit;
+  padding:1px;
+  pointer-events:none;
+  opacity:.75;
+  background:linear-gradient(135deg,rgba(255,255,255,.18),transparent 28%,transparent 72%,rgba(124,92,255,.20));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;
+  mask-composite:exclude;
+}
+
+/* Section headings with accent rail */
+.panel h2,.panel h1{position:relative;padding-left:12px;color:#f2f3f8;font-weight:700}
+.panel h2::before{
+  content:"";
+  position:absolute;
+  left:0;
+  top:50%;
+  transform:translateY(-50%);
+  width:3px;
+  height:13px;
+  border-radius:3px;
+  background:linear-gradient(180deg,var(--pl-accent),var(--pl-accent-2));
+  box-shadow:0 0 12px rgba(255,45,85,.55);
+}
+
+/* Tactile controls */
+.chip,.reagent,.act,.freq,.letter,.tabs button,.cell,.target{
+  transition:transform .2s cubic-bezier(.2,.9,.25,1.3),box-shadow .2s,border-color .2s,background .2s,opacity .2s;
+  cursor:pointer;
+}
+.chip:hover,.reagent:hover,.act:hover,.freq:hover,.letter:hover,.tabs button:hover{
+  transform:translateY(-2px);
+  box-shadow:0 12px 24px -12px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.16);
+}
+.chip:active,.reagent:active,.act:active,.freq:active,.letter:active,.tabs button:active{transform:scale(.94)}
+.act.primary,.chip.on,.reagent.on,.freq.on,.letter.on,.tabs button.active{
+  box-shadow:0 10px 26px -12px rgba(255,45,85,.9),0 0 0 1px rgba(255,255,255,.12),inset 0 1px 0 rgba(255,255,255,.25);
+}
+input[type=range]::-webkit-slider-thumb{
+  box-shadow:0 0 0 4px rgba(255,45,85,.15),0 0 16px rgba(255,45,85,.6)!important;
+}
+input[type=range]::-moz-range-thumb{
+  box-shadow:0 0 0 4px rgba(255,45,85,.15),0 0 16px rgba(255,45,85,.6)!important;
+}
+
+/* Numeric display glow */
+.big,.pi-value,.freq-big,.score b,.name{font-variant-numeric:tabular-nums;text-shadow:0 0 30px rgba(124,92,255,.38)}
+
+/* Accessible focus + refined scrollbar */
+:focus-visible{outline:2px solid var(--pl-cyan)!important;outline-offset:3px!important}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:99px}
+::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.30)}
+
+/* Entrance choreography */
+@keyframes pl-rise{from{opacity:0;transform:translateY(16px) scale(.99)}to{opacity:1;transform:none}}
+header,.tabs,.panel{animation:pl-rise .55s cubic-bezier(.2,.8,.2,1) both}
+.panel:nth-of-type(2){animation-delay:.07s}
+.panel:nth-of-type(3){animation-delay:.13s}
+
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+/* ===== END POLISH:LAYER ===== */
+
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="title"><span class="dot"></span><span>🔊 声音与拼读乐园</span></div>
+    <div class="stats">
+      <span class="stat star">⭐ <b id="starCount">0</b></span>
+      <span class="stat combo">🔥 <b id="comboCount">0</b></span>
+      <span class="stat">Lv.<b id="levelCount">1</b></span>
+    </div>
+    <div class="tabs">
+      <button data-mode="sound" class="active">🌊 声音</button>
+      <button data-mode="cards">🔤 字母卡</button>
+      <button data-mode="listen">👂 听音选词</button>
+      <button data-mode="blend">🧱 拼读积木</button>
+      <button data-mode="family">👨‍👩‍👧 词族</button>
+    </div>
+  </header>
+  <main>
+    <section class="panel stage" id="stage"></section>
+    <aside class="panel" id="side"></aside>
+  </main>
+</div>
+<canvas class="confetti" id="confetti"></canvas>
+<script>
+(function(){
+  'use strict';
+  var stage=document.getElementById('stage'),side=document.getElementById('side');
+  var confetti=document.getElementById('confetti'),cctx=confetti.getContext('2d');
+  var mode='sound',audioCtx=null;
+  var game={stars:0,combo:0,level:1,correct:0,total:0,collected:{}};
+  var sound={freq:440};
+  var ALPHABET=[
+    ['A','æ','🍎 apple'],['B','b','🐻 bear'],['C','k','🐱 cat'],['D','d','🐶 dog'],
+    ['E','e','🥚 egg'],['F','f','🐟 fish'],['G','g','🍇 grape'],['H','h','🏠 hat'],
+    ['I','ɪ','🦀 ink'],['J','dʒ','🧃 juice'],['K','k','🪁 kite'],['L','l','🦁 lion'],
+    ['M','m','🍄 mushroom'],['N','n','🐰 nest'],['O','ɒ','🍊 orange'],['P','p','🎈 pig'],
+    ['Q','kw','👑 queen'],['R','r','🌈 rainbow'],['S','s','☀️ sun'],['T','t','🐯 tiger'],
+    ['U','ʌ','☂️ umbrella'],['V','v','🎻 violin'],['W','w','💧 water'],['X','ks','🎁 box'],
+    ['Y','j','🧶 yarn'],['Z','z','🦓 zebra']
+  ];
+  var WORDS=[['c','a','t','cat','🐱'],['d','o','g','dog','🐶'],['s','u','n','sun','☀️'],
+    ['m','a','p','map','🗺️'],['b','i','g','big','🐘'],['p','e','n','pen','🖊️'],
+    ['h','a','t','hat','🎩'],['r','e','d','red','🔴'],['h','e','n','hen','🐔'],
+    ['f','i','sh','fish','🐟'],['c','u','p','cup','🥤'],['b','u','s','bus','🚌']];
+  var listen={answer:0,options:[]};
+  var blend={slots:['','',''],active:0};
+  var family={rime:'-at',onsets:['b','c','h','m','p','s','t'],found:{}};
+
+  function ac(){if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();if(audioCtx.state==='suspended')audioCtx.resume();return audioCtx;}
+  function speak(text,rate){
+    if(typeof speechSynthesis==='undefined')return;
+    speechSynthesis.cancel();
+    var u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=rate||0.8;u.pitch=1.1;
+    speechSynthesis.speak(u);
+  }
+  function tone(freq,dur){
+    var a=ac(),o=a.createOscillator(),g=a.createGain();
+    o.frequency.value=freq;
+    g.gain.setValueAtTime(0,a.currentTime);
+    g.gain.linearRampToValueAtTime(0.2,a.currentTime+0.03);
+    g.gain.linearRampToValueAtTime(0,a.currentTime+(dur||0.5));
+    o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+(dur||0.5)+0.03);
+  }
+  function reward(n){
+    game.stars+=n||1;game.combo++;game.correct++;game.total++;
+    game.level=1+Math.floor(game.correct/5);
+    updateStats();burst();
+    if(game.combo>0&&game.combo%5===0)toast('🔥 '+game.combo+' 连击！');
+  }
+  function miss(){game.combo=0;game.total++;updateStats();}
+  function updateStats(){
+    document.getElementById('starCount').textContent=game.stars;
+    document.getElementById('comboCount').textContent=game.combo;
+    document.getElementById('levelCount').textContent=game.level;
+  }
+  function toast(text){
+    var t=document.createElement('div');
+    t.style.cssText='position:fixed;left:50%;top:64px;transform:translateX(-50%) translateY(-10px);z-index:80;'+
+      'background:rgba(10,10,16,.94);border:1px solid var(--pink);border-radius:99px;padding:8px 16px;'+
+      'font-size:12px;font-weight:800;color:#fff;opacity:0;transition:.25s;pointer-events:none;box-shadow:0 16px 40px -18px #000';
+    t.textContent=text;document.body.appendChild(t);
+    requestAnimationFrame(function(){t.style.opacity='1';t.style.transform='translateX(-50%) translateY(0)';});
+    setTimeout(function(){t.style.opacity='0';setTimeout(function(){t.remove();},300);},1300);
+  }
+  function burst(){
+    var w=window.innerWidth,h=window.innerHeight;
+    confetti.width=w;confetti.height=h;
+    var colors=['#ff2442','#ffd66b','#7fe5a0','#5dade2','#a78bfa','#22d3ee'];
+    var bits=[];
+    for(var i=0;i<34;i++)bits.push({x:w/2+(Math.random()-.5)*80,y:h/2,
+      vx:(Math.random()-.5)*9,vy:-Math.random()*9-3,r:2+Math.random()*4,
+      c:colors[i%colors.length],life:1});
+    var t=0;
+    function step(){
+      t++;cctx.clearRect(0,0,w,h);
+      bits=bits.filter(function(b){return b.life>0;});
+      bits.forEach(function(b){
+        b.x+=b.vx;b.y+=b.vy;b.vy+=0.35;b.life-=0.012;
+        cctx.globalAlpha=Math.max(0,b.life);cctx.fillStyle=b.c;
+        cctx.fillRect(b.x,b.y,b.r,b.r);
+      });
+      cctx.globalAlpha=1;
+      if(bits.length&&t<100)requestAnimationFrame(step);
+      else cctx.clearRect(0,0,w,h);
+    }
+    step();
+  }
+
+  /* ---------- Sound lab ---------- */
+  function renderSound(){
+    stage.innerHTML='<div class="freq-big">'+sound.freq+'<small> Hz</small></div>'+
+      '<canvas id="wave" width="520" height="150"></canvas>'+
+      '<div class="row-controls"><button class="act primary" id="playTone">▶ 播放纯音</button>'+
+      '<button class="act" id="lowTone">低音 200Hz</button><button class="act" id="highTone">高音 800Hz</button></div>'+
+      '<div class="score-line">拖动下方滑块改变频率，波形越密、音调越高。</div>';
+    drawWave(sound.freq);
+    document.getElementById('playTone').onclick=function(){tone(sound.freq,0.9);animateWave();};
+    document.getElementById('lowTone').onclick=function(){sound.freq=200;renderSound();tone(200,0.9);};
+    document.getElementById('highTone').onclick=function(){sound.freq=800;renderSound();tone(800,0.9);};
+    side.innerHTML='<h2>声音科学</h2>'+
+      '<div class="ctrl"><label>频率 <output>'+sound.freq+' Hz</output></label>'+
+      '<input type="range" id="freq" min="80" max="2000" step="10" value="'+sound.freq+'"></div>'+
+      '<div class="score-line"><b style="color:var(--blue)">频率越高 → 音调越高</b><br><br>'+
+      '· 钢琴中央 C = 262 Hz<br>· 标准音 A = 440 Hz<br>· 人耳听觉范围 20–20000 Hz<br><br>'+
+      '试着先听 200 Hz 再听 800 Hz，让孩子直观理解「高低」的概念。</div>';
+    document.getElementById('freq').oninput=function(){sound.freq=Number(this.value);this.previousElementSibling.querySelector('output').textContent=sound.freq+' Hz';drawWave(sound.freq);};
+  }
+  function drawWave(freq){
+    var c=document.getElementById('wave');if(!c)return;
+    var dpr=Math.min(window.devicePixelRatio||1,2),r=c.getBoundingClientRect();
+    c.width=r.width*dpr;c.height=r.height*dpr;
+    var x=c.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);
+    var w=r.width,h=r.height;x.clearRect(0,0,w,h);
+    var cycles=Math.max(2,Math.min(44,freq/36));
+    x.strokeStyle='#5dade2';x.lineWidth=2;x.beginPath();
+    for(var i=0;i<=w;i++){
+      var y=h/2-Math.sin(i/w*cycles*Math.PI*2)*h*0.32;
+      if(i===0)x.moveTo(i,y);else x.lineTo(i,y);
+    }
+    x.stroke();
+  }
+  function animateWave(){
+    var c=document.getElementById('wave');if(!c)return;
+    var x=c.getContext('2d'),t=0,cycles=Math.max(2,Math.min(44,sound.freq/36));
+    var w=c.width/(window.devicePixelRatio||1),h=c.height/(window.devicePixelRatio||1);
+    function step(){
+      t+=0.09;x.clearRect(0,0,w,h);x.strokeStyle='#ff5b7c';x.lineWidth=2;x.beginPath();
+      for(var i=0;i<=w;i++){var y=h/2-Math.sin(i/w*cycles*Math.PI*2+t)*h*0.32;
+        if(i===0)x.moveTo(i,y);else x.lineTo(i,y);}
+      x.stroke();
+      if(t<5)requestAnimationFrame(step);else drawWave(sound.freq);
+    }
+    step();
+  }
+
+  /* ---------- Letter cards ---------- */
+  function renderCards(){
+    stage.innerHTML='<div class="spotlight" id="spotlight"><div class="spotlight-letter">A</div><div class="spotlight-word">点击字母听发音</div></div>'+
+      '<div class="letter-grid" id="letterGrid"></div>';
+    document.getElementById('letterGrid').innerHTML=ALPHABET.map(function(a,i){
+      return '<div class="lcard" data-i="'+i+'">'+a[0]+'<small>'+a[1]+'</small></div>';
+    }).join('');
+    document.querySelectorAll('.lcard').forEach(function(el){
+      el.onclick=function(){
+        document.querySelectorAll('.lcard').forEach(function(x){x.classList.remove('on');});
+        this.classList.add('on');
+        var item=ALPHABET[Number(this.dataset.i)];
+        document.getElementById('spotlight').innerHTML='<div class="spotlight-letter">'+item[0]+'</div>'+
+          '<div class="spotlight-word">'+item[2]+'</div>';
+        speak(item[0],0.65);
+        reward(0);
+      };
+    });
+    side.innerHTML='<h2>字母声音卡</h2><div class="score-line">'+
+      '26 个字母，点击听标准发音与例词。<br><br>Phonics 的核心是把「字形」和「音素」对应起来 —— 这是自然拼读的第一步。<br><br>'+
+      '<span class="stars">★</span> 每点一个字母积累探索进度。</div>';
+  }
+
+  /* ---------- Listen & choose ---------- */
+  function newListen(){
+    var correct=Math.floor(Math.random()*WORDS.length);
+    var opts=[correct];
+    while(opts.length<3){var n=Math.floor(Math.random()*WORDS.length);if(opts.indexOf(n)<0)opts.push(n);}
+    opts.sort(function(){return Math.random()-0.5;});
+    listen={answer:correct,options:opts};
+  }
+  function renderListen(){
+    if(!listen.options.length)newListen();
+    stage.innerHTML='<div class="prompt">👂 听一听，选出你听到的单词</div>'+
+      '<button class="listen-btn" id="listenBtn">🔊</button>'+
+      '<div class="choices" id="choices"></div>'+
+      '<div class="score-line" id="fb">点击喇叭播放读音，再从下面选出正确的单词。</div>';
+    document.getElementById('choices').innerHTML=listen.options.map(function(idx){
+      var w=WORDS[idx];
+      return '<div class="choice" data-idx="'+idx+'">'+w[3]+'<div style="font-size:20px;margin-top:5px">'+w[4]+'</div></div>';
+    }).join('');
+    document.getElementById('listenBtn').onclick=function(){speak(WORDS[listen.answer][3],0.7);};
+    document.querySelectorAll('.choice').forEach(function(el){
+      el.onclick=function(){
+        var idx=Number(this.dataset.idx),fb=document.getElementById('fb');
+        if(idx===listen.answer){
+          this.classList.add('correct');fb.innerHTML='✅ 太棒了！<b style="color:var(--green)">'+WORDS[idx][3]+'</b> 就是答案。';
+          reward(2);speak(WORDS[idx][3],0.9);
+          setTimeout(function(){listen.options=[];renderListen();},1100);
+        }else{
+          this.classList.add('wrong');fb.textContent='❌ 再听一次试试～';miss();
+        }
+      };
+    });
+    side.innerHTML='<h2>听音辨词</h2><div class="score-line">'+
+      '这是 ARAL / Go Phonics 里的经典练习：<b>先听后选</b>。<br><br>'+
+      '孩子不需要先看单词，纯靠听觉辨别，能训练音素识别能力。<br><br>'+
+      '答对得 ⭐×2，连续答对累积连击。</div>';
+  }
+
+  /* ---------- Blend builder ---------- */
+  var ONSETS=['b','c','d','f','h','m','p','r','s','t'];
+  var VOWELS=['a','e','i','o','u'];
+  var CODAS=['t','g','n','p','s','d','m'];
+  function renderBlend(){
+    stage.innerHTML='<div class="prompt">🧱 依次点击三个音素块，拼出一个单词</div>'+
+      '<div class="slots"><div class="slot'+(blend.slots[0]?' filled':'')+'" data-slot="0">'+(blend.slots[0]||'C')+'</div>'+
+      '<span class="slot plus">+</span><div class="slot'+(blend.slots[1]?' filled':'')+'" data-slot="1">'+(blend.slots[1]||'V')+'</div>'+
+      '<span class="slot plus">+</span><div class="slot'+(blend.slots[2]?' filled':'')+'" data-slot="2">'+(blend.slots[2]||'C')+'</div></div>'+
+      '<div class="bank" id="bank"></div>'+
+      '<div class="blend-result" id="blendResult">'+(blend.slots.every(Boolean)?blend.slots.join(''):'? ? ?')+'</div>'+
+      '<div class="row-controls"><button class="act primary" id="blendSpeak">▶ 拼读</button>'+
+      '<button class="act" id="blendClear">↺ 清空</button></div>';
+    var bank=ONSETS.map(function(l){return '<div class="tile consonant" data-l="'+l+'">'+l+'</div>';}).join('')+
+      '<div style="width:100%;height:1px;background:rgba(255,255,255,.08);margin:6px 0"></div>'+
+      VOWELS.map(function(l){return '<div class="tile vowel" data-l="'+l+'">'+l+'</div>';}).join('')+
+      '<div style="width:100%;height:1px;background:rgba(255,255,255,.08);margin:6px 0"></div>'+
+      CODAS.map(function(l){return '<div class="tile consonant" data-l="'+l+'">'+l+'</div>';}).join('');
+    document.getElementById('bank').innerHTML=bank;
+    document.querySelectorAll('.bank .tile').forEach(function(el){
+      el.onclick=function(){
+        var l=this.dataset.l;
+        var expected=(blend.active===1)?VOWELS.indexOf(l)>=0:(ONSETS.indexOf(l)>=0||CODAS.indexOf(l)>=0);
+        if(!expected){toast(blend.active===1?'这一格需要元音':'这一格需要辅音');return;}
+        blend.slots[blend.active]=l;blend.active=Math.min(2,blend.active+1);
+        speak(l,0.7);renderBlend();
+        checkBlend();
+      };
+    });
+    document.querySelectorAll('.slot[data-slot]').forEach(function(el){
+      el.onclick=function(){blend.active=Number(this.dataset.slot);toast('已选中第 '+(blend.active+1)+' 格');};
+    });
+    document.getElementById('blendSpeak').onclick=function(){
+      if(!blend.slots.every(Boolean)){toast('先填满三个音素');return;}
+      var word=blend.slots.join('');
+      speak(blend.slots[0],0.65);
+      setTimeout(function(){speak(blend.slots[1],0.7);},330);
+      setTimeout(function(){speak(blend.slots[2],0.7);},660);
+      setTimeout(function(){speak(word,0.85);},1000);
+    };
+    document.getElementById('blendClear').onclick=function(){blend={slots:['','',''],active:0};renderBlend();};
+    side.innerHTML='<h2>拼读积木</h2><div class="score-line">'+
+      '这是 PhonicsFun / ShortVowelWords 的核心玩法：<b>逐音素拼接，再连读成词</b>。<br><br>'+
+      '先点辅音（蓝）、再点元音（黄）、最后点辅音（蓝），拼出 CVC 单词。<br><br>'+
+      '点击三个音素块会依次发音，点「拼读」则完整连读。</div>';
+  }
+  function checkBlend(){
+    if(!blend.slots.every(Boolean))return;
+    var word=blend.slots.join('');
+    var found=WORDS.some(function(w){return w[3]===word;});
+    if(found&&!game.collected[word]){
+      game.collected[word]=true;reward(3);toast('🎉 拼出真词：'+word+' +3⭐');
+    }
+  }
+
+  /* ---------- Word family ---------- */
+  var RIMES=['-at','-en','-ig','-op','-un'];
+  function renderFamily(){
+    stage.innerHTML='<div class="prompt">👨‍👩‍👧 选择一个词尾，把不同声母拼成词族</div>'+
+      '<div class="rime-row" id="rimeRow"></div>'+
+      '<div class="family-grid" id="familyGrid"></div>'+
+      '<div class="score-line" id="fb">例如 -at 配上 b → bat，配上 c → cat。收集更多单词！</div>';
+    document.getElementById('rimeRow').innerHTML=RIMES.map(function(r){
+      return '<div class="rime'+(r===family.rime?' on':'')+'" data-r="'+r+'">'+r+'</div>';
+    }).join('');
+    document.querySelectorAll('.rime').forEach(function(el){
+      el.onclick=function(){family.rime=this.dataset.r;renderFamily();};
+    });
+    var v=family.rime.charAt(1),tail=family.rime.slice(1);
+    document.getElementById('familyGrid').innerHTML=family.onsets.map(function(o){
+      var word=o+tail,key=word;
+      var isNew=!family.found[key];
+      return '<div class="wcard'+(isNew?'':' new')+'" data-w="'+word+'">'+word+'</div>';
+    }).join('');
+    document.querySelectorAll('.wcard').forEach(function(el){
+      el.onclick=function(){
+        var word=this.dataset.w;
+        speak(word,0.8);
+        if(!family.found[word]){
+          family.found[word]=true;
+          reward(2);this.classList.add('new');
+          toast('🎉 新单词：'+word+' +2⭐');
+        }else toast(word);
+      };
+    });
+    var count=Object.keys(family.found).length;
+    side.innerHTML='<h2>词族收集</h2><div class="score-line">'+
+      '<b style="color:var(--cyan);font-size:22px">'+count+'</b> / '+(RIMES.length*family.onsets.length)+' 个单词已收集<br><br>'+
+      '「onset + rime」（声母 + 韵尾）是英语拼读教学里的经典方法：<br>'+
+      '掌握 -at 这个词尾后，换一个声母就能读出一整串新词。<br><br>'+
+      '每收集一个新单词得 ⭐×2。</div>';
+  }
+
+  function setMode(next){
+    mode=next;
+    document.querySelectorAll('.tabs button').forEach(function(b){b.classList.toggle('active',b.dataset.mode===mode);});
+    if(mode==='sound')renderSound();
+    else if(mode==='cards')renderCards();
+    else if(mode==='listen'){listen.options=[];renderListen();}
+    else if(mode==='blend')renderBlend();
+    else renderFamily();
+  }
+  document.querySelectorAll('.tabs button').forEach(function(b){
+    b.addEventListener('click',function(){setMode(this.dataset.mode);});
+  });
+  updateStats();setMode('sound');
+})();
+</script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<!-- POLISH:JS:START -->
+<script>
+(function(){
+  'use strict';
+  if(window.__polishReady)return;
+  window.__polishReady=true;
+  var st=document.createElement('style');
+  st.textContent='@keyframes pl-ripple{to{transform:scale(1);opacity:0}}';
+  document.head.appendChild(st);
+  document.addEventListener('pointerdown',function(e){
+    var t=e.target&&e.target.closest?e.target.closest('.act.primary,.chip,.reagent,.tabs button'):null;
+    if(!t)return;
+    var rect=t.getBoundingClientRect();
+    var size=Math.max(rect.width,rect.height)*2.4;
+    var r=document.createElement('span');
+    r.style.cssText='position:absolute;border-radius:50%;pointer-events:none;background:rgba(255,255,255,.30);transform:scale(0);animation:pl-ripple .55s ease-out forwards;z-index:0';
+    r.style.width=size+'px';r.style.height=size+'px';
+    r.style.left=(e.clientX-rect.left-size/2)+'px';
+    r.style.top=(e.clientY-rect.top-size/2)+'px';
+    if(getComputedStyle(t).position==='static')t.style.position='relative';
+    var prev=t.style.overflow;
+    t.style.overflow='hidden';
+    t.appendChild(r);
+    setTimeout(function(){if(r.parentNode)r.parentNode.removeChild(r);t.style.overflow=prev;},620);
+  });
+})();
+</script>
+<!-- POLISH:JS:END -->
+
+</body>
+</html>

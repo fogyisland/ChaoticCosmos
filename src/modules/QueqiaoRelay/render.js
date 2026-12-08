@@ -5,16 +5,13 @@ import { attachOrbitControls } from '../_shared/orbitControls.js';
 import { haloPosition } from '../../utils/haloOrbit.js';
 import { createEarth } from './earth.js';
 import { createStarfieldCubeMap } from '../Interstellar/shared/starfield.js';
+import { createNameSprite } from '../_shared/nameSprite.js';
 
-// Shader-driven flow pulse. Each beam is a 2-vertex straight line; the
-// fragment shader paints N pulses traveling from A→B by sampling `lineUv`
-// against `uPulseRepeat` and shifting the phase by `uTime * uPulseSpeed`.
-// AdditiveBlending so beams accumulate where they cross celestial bodies.
+// Shader-driven 3D flow pulse beam (CylinderGeometry with uv.y along length).
 const PULSE_VS = /* glsl */ `
-  attribute float lineUv;
   varying float vUv;
   void main() {
-    vUv = lineUv;
+    vUv = uv.y;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `;
@@ -31,8 +28,8 @@ const PULSE_FS = /* glsl */ `
     float progress = fract(vUv * uPulseRepeat - uTime * uPulseSpeed);
     float pulse = smoothstep(0.0, uPulseWidth, progress)
                 * smoothstep(uPulseWidth * 2.0, uPulseWidth, progress);
-    vec3 col = mix(uColor * 0.2, uColor * 2.5, pulse);
-    float a  = mix(0.25, 0.95, pulse);
+    vec3 col = mix(uColor * 0.25, uColor * 2.4, pulse);
+    float a  = mix(0.22, 0.95, pulse);
     gl_FragColor = vec4(col, a);
   }
 `;
@@ -44,14 +41,10 @@ export function createQueqiaoRenderer(el) {
   // these camera distances; bumping higher would tax texture memory
   // for no visible benefit.
   scene.background = createStarfieldCubeMap(512);
-  const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 500);
-  // Heliocentric framing: the sun sits at scene origin and Earth orbits
-  // around it. Camera is pulled back along -Z so both the sun and the
-  // full orbit ring fit in frame, with a slight downward tilt and a
-  // look-target off to +X so the orbit sweeps diagonally across the
-  // screen (reads more like an orbital diagram than a portrait).
-  camera.position.set(-1.5, 2.6, 9.0);
-  camera.lookAt(1.5, 0.4, 0);
+  const camera = new THREE.PerspectiveCamera(50, 1, 0.05, 500);
+  const EARTH_ORBIT_R = 4.0;
+  camera.position.set(EARTH_ORBIT_R + 1.8, 1.9, 3.2);
+  camera.lookAt(EARTH_ORBIT_R, 0, 0);
 
   const host = createSceneHost(el, scene, camera, () => {});
 
@@ -99,7 +92,6 @@ export function createQueqiaoRenderer(el) {
   // the sun by earthOrbitFrame's rotation. Putting Moon directly under
   // earthOrbitFrame — what the previous draft did — made it orbit the
   // sun at radius MOON_ORBIT_R, which is the bug the user flagged.
-  const EARTH_ORBIT_R = 4.0;
   const earthOrbitFrame = new THREE.Group();
   scene.add(earthOrbitFrame);
   const earthFrame = new THREE.Group();
@@ -123,31 +115,28 @@ export function createQueqiaoRenderer(el) {
   scene.add(earthOrbitRing);
 
   // ---------- Moon orbit ring (Earth-centered, in earthFrame) ----------
-  const MOON_ORBIT_R = 1.2;
+  const MOON_ORBIT_R = 1.4;
   const moonOrbit = new THREE.Mesh(
-    new THREE.RingGeometry(MOON_ORBIT_R - 0.04, MOON_ORBIT_R + 0.04, 96),
-    new THREE.MeshBasicMaterial({ color: 0xb0b0c0, side: THREE.DoubleSide, transparent: true, opacity: 0.3 }),
+    new THREE.RingGeometry(MOON_ORBIT_R - 0.015, MOON_ORBIT_R + 0.015, 96),
+    new THREE.MeshBasicMaterial({ color: 0xb0b0c0, side: THREE.DoubleSide, transparent: true, opacity: 0.35 }),
   );
   moonOrbit.rotation.x = -Math.PI / 2;
   earthFrame.add(moonOrbit);
 
   // ---------- Celestial sphere wireframe ----------
-  // Bumped from 4 to 9 so it encloses the orbit ring (EARTH_ORBIT_R=4
-  // plus the sun + corona extend further). Decorative only — it gives
-  // a faint sense of being embedded in deep space.
   const celestialSphere = new THREE.Mesh(
     new THREE.SphereGeometry(9, 24, 16),
     new THREE.MeshBasicMaterial({ color: 0x3344aa, wireframe: true, transparent: true, opacity: 0.10 }),
   );
   scene.add(celestialSphere);
 
-  const { controls, setZoom } = attachOrbitControls(camera, host.renderer, [0, 0, 0]);
+  const { controls, setZoom } = attachOrbitControls(camera, host.renderer, [EARTH_ORBIT_R, 0, 0]);
 
   // ---------- Moon ----------
-  const MOON_R = 0.10;
+  const MOON_R = 0.16;
   const moon = new THREE.Mesh(
     new THREE.SphereGeometry(MOON_R, 48, 32),
-    new THREE.MeshStandardMaterial({ color: 0xb0b0c0, roughness: 0.85, metalness: 0.0 }),
+    new THREE.MeshStandardMaterial({ color: 0xc2c4d0, roughness: 0.85, metalness: 0.0 }),
   );
   moon.position.set(MOON_ORBIT_R, 0, 0);
   earthFrame.add(moon);
@@ -188,10 +177,10 @@ export function createQueqiaoRenderer(el) {
   // primitives: bus + panels + mast + dish + feed horn. The dish is
   // oriented to face Earth (local -X in earthFrame, since the
   // satellite sits past the Moon from Earth's perspective).
-  const HALO_A = 0.40;
+  const HALO_A = 0.42;
   const HALO_PERIOD = 30;
-  const HALO_Z_RATIO = 0.3;
-  const L2_OFFSET = 0.15;
+  const HALO_Z_RATIO = 0.32;
+  const L2_OFFSET = 0.48;
 
   const queqiao = new THREE.Group();
   // Central bus — gold-foil-wrapped box typical of small sat platforms.
@@ -253,8 +242,19 @@ export function createQueqiaoRenderer(el) {
   // dominating the frame. ~0.5 across with panels — comparable to the
   // moon (0.10 radius) at this camera distance, large enough for the
   // dish + panels to be recognizable.
-  queqiao.scale.setScalar(0.95);
+  queqiao.scale.setScalar(0.55);
   earthFrame.add(queqiao);
+
+  // Full 3D Halo reference loop centered at L2 (rotates with moonAngle)
+  const haloRefPts = [];
+  for (let i = 0; i < 64; i++) {
+    const [hx, hy, hz] = haloPosition({ A: HALO_A, period: HALO_PERIOD, zRatio: HALO_Z_RATIO }, (i / 64) * HALO_PERIOD);
+    haloRefPts.push(new THREE.Vector3(MOON_ORBIT_R + L2_OFFSET + hx, hy, hz));
+  }
+  const haloRefGeo = new THREE.BufferGeometry().setFromPoints(haloRefPts);
+  const haloRefMat = new THREE.LineBasicMaterial({ color: 0xff5b7c, transparent: true, opacity: 0.35 });
+  const haloRefLoop = new THREE.LineLoop(haloRefGeo, haloRefMat);
+  earthFrame.add(haloRefLoop);
 
   // Halo trail — circular buffer of recent satellite positions drawn as
   // a fading line so the orbit reads at a glance. Without this the
@@ -280,21 +280,39 @@ export function createQueqiaoRenderer(el) {
   earthFrame.add(trail);
   let trailFilled = 0;
 
-  // L2 indicator (faint green dot) — current inertial position of L2
+  // L2 indicator (bright mint dot) — current inertial position of L2
   const l2Indicator = new THREE.Mesh(
-    new THREE.SphereGeometry(0.025, 8, 8),
-    new THREE.MeshBasicMaterial({ color: 0x66ffaa, transparent: true, opacity: 0.6 }),
+    new THREE.SphereGeometry(0.032, 12, 12),
+    new THREE.MeshBasicMaterial({ color: 0x66ffaa, transparent: true, opacity: 0.85 }),
   );
   earthFrame.add(l2Indicator);
 
-  // ---------- Shader pulse beams ----------
-  function makeBeam(getA, getB, colorHex) {
-    const positions = new Float32Array(6); // 2 vertices × xyz
-    const lineUvs = new Float32Array([0, 1]);
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geo.setAttribute('lineUv', new THREE.BufferAttribute(lineUvs, 1));
+  // 3D labels for key nodes
+  const lblEarth = createNameSprite('地球', '#aef0ff');
+  lblEarth.scale.set(0.75, 0.20, 1);
+  lblEarth.position.set(0, 0.65, 0);
+  earthFrame.add(lblEarth);
 
+  const lblMoon = createNameSprite('月球', '#d8dae8');
+  lblMoon.scale.set(0.65, 0.18, 1);
+  earthFrame.add(lblMoon);
+
+  const lblL2 = createNameSprite('L2 点', '#66ffaa');
+  lblL2.scale.set(0.65, 0.18, 1);
+  earthFrame.add(lblL2);
+
+  const lblQueqiao = createNameSprite('鹊桥号', '#ff5b7c');
+  lblQueqiao.scale.set(0.70, 0.19, 1);
+  earthFrame.add(lblQueqiao);
+
+  // ---------- Shader 3D pulse beams (CylinderGeometry) ----------
+  const _beamUp = new THREE.Vector3(0, 1, 0);
+  const _beamDir = new THREE.Vector3();
+  const _beamA = new THREE.Vector3();
+  const _beamB = new THREE.Vector3();
+
+  function makeBeam(getA, getB, colorHex) {
+    const geo = new THREE.CylinderGeometry(0.012, 0.012, 1, 8, 1, true);
     const mat = new THREE.ShaderMaterial({
       uniforms: {
         uTime:        { value: 0 },
@@ -306,20 +324,31 @@ export function createQueqiaoRenderer(el) {
       vertexShader: PULSE_VS,
       fragmentShader: PULSE_FS,
       transparent: true,
+      side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
 
-    const line = new THREE.Line(geo, mat);
-    scene.add(line);
+    const mesh = new THREE.Mesh(geo, mat);
+    scene.add(mesh);
 
     return {
       mat,
       update() {
         const a = getA(), b = getB();
-        positions[0] = a[0]; positions[1] = a[1]; positions[2] = a[2];
-        positions[3] = b[0]; positions[4] = b[1]; positions[5] = b[2];
-        geo.attributes.position.needsUpdate = true;
+        _beamA.set(a[0], a[1], a[2]);
+        _beamB.set(b[0], b[1], b[2]);
+        _beamDir.subVectors(_beamB, _beamA);
+        const len = _beamDir.length();
+        if (len < 1e-5) {
+          mesh.visible = false;
+          return;
+        }
+        mesh.visible = true;
+        mesh.position.addVectors(_beamA, _beamB).multiplyScalar(0.5);
+        mesh.scale.set(1, len, 1);
+        _beamDir.divideScalar(len);
+        mesh.quaternion.setFromUnitVectors(_beamUp, _beamDir);
       },
       setTime(t) {
         mat.uniforms.uTime.value = t;
@@ -331,7 +360,7 @@ export function createQueqiaoRenderer(el) {
       dispose() {
         geo.dispose();
         mat.dispose();
-        scene.remove(line);
+        scene.remove(mesh);
       },
     };
   }
@@ -409,11 +438,17 @@ export function createQueqiaoRenderer(el) {
     // drift across the disc, the way real sunspots do.
     earthSys.sun.rotation.y = sunSpin;
 
-    // Earth's world position (used by uSunDir + DirectionalLight target).
+    // Earth's world position (used by uSunDir + DirectionalLight target + camera tracking).
     const cosO = Math.cos(orbitAngle);
     const sinO = Math.sin(orbitAngle);
     const earthWx = EARTH_ORBIT_R * cosO;
     const earthWz = EARTH_ORBIT_R * sinO;
+
+    const dxCam = earthWx - controls.target.x;
+    const dzCam = earthWz - controls.target.z;
+    camera.position.x += dxCam;
+    camera.position.z += dzCam;
+    controls.target.set(earthWx, 0, earthWz);
 
     // Sun direction = unit vector pointing from Earth toward the sun
     // (at the origin). Pointing FROM Earth TO sun = -EarthPos.
@@ -421,13 +456,14 @@ export function createQueqiaoRenderer(el) {
     earthSys.setSunDir(_sunDir);
     sunLight.target.position.set(earthWx, 0, earthWz);
 
-    // Moon is a child of earthOrbitFrame; its local position traces the
+    // Moon is a child of earthFrame; its local position traces the
     // Earth-Moon circle inside the orbital frame.
     const mx = MOON_ORBIT_R * Math.cos(moonAngle);
     const mz = MOON_ORBIT_R * Math.sin(moonAngle);
     moon.position.set(mx, 0, mz);
-    // Tidally locked: Moon's local +X always points away from Earth
-    moon.rotation.y = moonAngle;
+    // Tidally locked: local +X (Chang'e-4 far side) points away from Earth
+    moon.rotation.y = -moonAngle;
+    lblMoon.position.set(mx, MOON_R + 0.16, mz);
 
     // Earth's spin — the procedural texture is in a fixed UV frame, so
     // rotating the sphere turns the world underneath the day/night mask.
@@ -435,15 +471,21 @@ export function createQueqiaoRenderer(el) {
 
     earthSys.update(dt);
 
-    // L2 indicator: along Earth→Moon axis, slightly past Moon (local coords).
+    // L2 indicator: along Earth→Moon axis, past Moon (local coords).
     const l2R = MOON_ORBIT_R + L2_OFFSET;
-    l2Indicator.position.set(l2R * Math.cos(moonAngle), 0, l2R * Math.sin(moonAngle));
+    const l2x = l2R * Math.cos(moonAngle);
+    const l2z = l2R * Math.sin(moonAngle);
+    l2Indicator.position.set(l2x, 0, l2z);
+    lblL2.position.set(l2x, 0.18, l2z);
+    haloRefLoop.rotation.y = -moonAngle;
 
-    // Queqiao: halo offset in rotating frame, then rotate to local coords.
+    // Queqiao: halo offset around L2 in rotating frame, then rotate to local coords.
     const halo = haloPosition({ A: HALO_A, period: HALO_PERIOD, zRatio: HALO_Z_RATIO }, t);
-    const qRot = [L2_OFFSET + halo[0], halo[1], halo[2]];
+    const qRot = [l2R + halo[0], halo[1], halo[2]];
     const qLocal = rotY(qRot, moonAngle);
     queqiao.position.set(qLocal[0], qLocal[1], qLocal[2]);
+    queqiao.rotation.y = -moonAngle;
+    lblQueqiao.position.set(qLocal[0], qLocal[1] + 0.24, qLocal[2]);
 
     // Trail update. Shift the existing samples back by one slot and
     // append the new sample at the head — cheap O(N) shift, but N is
@@ -496,6 +538,12 @@ export function createQueqiaoRenderer(el) {
     });
     trail.geometry.dispose();
     trail.material.dispose();
+    haloRefGeo.dispose();
+    haloRefMat.dispose();
+    [lblEarth, lblMoon, lblL2, lblQueqiao].forEach((s) => {
+      s.material?.map?.dispose();
+      s.material?.dispose();
+    });
     l2Indicator.geometry.dispose();
     l2Indicator.material.dispose();
     moonOrbit.geometry.dispose();
@@ -622,7 +670,9 @@ function createInfoPanel() {
   `;
   root.appendChild(body);
 
-  let collapsed = false;
+  let collapsed = typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches;
+  body.style.display = collapsed ? 'none' : '';
+  chevron.style.transform = collapsed ? 'rotate(-90deg)' : 'rotate(0deg)';
   header.addEventListener('click', () => {
     collapsed = !collapsed;
     body.style.display = collapsed ? 'none' : '';

@@ -15,11 +15,22 @@ export function createRocketLaunch(el) {
   let raf = null;
 
   const frame = (now) => {
-    const dt = (now - last) / 1000;
+    if (document.hidden) {
+      raf = null;
+      return;
+    }
+    const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     r.render(dt);
     raf = requestAnimationFrame(frame);
   };
+  const onVisibility = () => {
+    if (!document.hidden && raf === null) {
+      last = performance.now();
+      raf = requestAnimationFrame(frame);
+    }
+  };
+  document.addEventListener('visibilitychange', onVisibility);
   raf = requestAnimationFrame(frame);
 
   return {
@@ -41,6 +52,7 @@ export function createRocketLaunch(el) {
     resume() { r.resume(); },
     getLaunchState() { return r.getLaunchState(); },
     dispose() {
+      document.removeEventListener('visibilitychange', onVisibility);
       if (raf !== null) {
         cancelAnimationFrame(raf);
         raf = null;

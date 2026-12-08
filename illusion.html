@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>经典视错觉体验</title>
+<style>
+  :root{--bg:#0b0b10;--panel:rgba(20,20,26,.72);--border:rgba(255,255,255,.1);
+    --text:#e7e7ea;--muted:rgba(231,231,234,.55);--red:#ff2442;--pink:#ff5b7c;--green:#7fe5a0;--amber:#ffd66b}
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden}
+  .app{position:relative;display:flex;flex-direction:column;height:100%;padding:10px;gap:8px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:0 0 auto}
+  .title{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;white-space:nowrap}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--red);animation:pulse 2.4s infinite}
+  @keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 10px var(--red)}50%{opacity:.35;box-shadow:0 0 3px var(--red)}}
+  .tabs{display:flex;gap:3px;background:var(--panel);border:1px solid var(--border);border-radius:999px;padding:3px}
+  .tabs button{border:none;background:transparent;color:var(--muted);font-size:11px;font-weight:600;padding:6px 10px;border-radius:999px;cursor:pointer;white-space:nowrap}
+  .tabs button.active{background:var(--red);color:#fff}
+  main{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:8px}
+  .panel{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:13px;overflow-y:auto}
+  .stage{display:flex;align-items:center;justify-content:center;min-height:0}
+  .panel h2{margin:0 0 9px;font-size:10px;letter-spacing:.12em;color:var(--muted);font-weight:600}
+  canvas{max-width:100%;border-radius:10px}
+  .stroop-word{font:700 48px/1.2 ui-monospace,Menlo,monospace;letter-spacing:.05em;cursor:pointer;user-select:none}
+  .buttons{display:flex;gap:6px;margin-top:12px;flex-wrap:wrap}
+  .act{flex:1;min-width:70px;padding:9px;border-radius:10px;border:1px solid var(--border);background:rgba(255,255,255,.08);color:var(--text);font-size:11px;font-weight:600;cursor:pointer}
+  .act:active{transform:scale(.95)}
+  .act.red{background:#c0392b;border-color:#c0392b;color:#fff}
+  .act.blue{background:#2471a3;border-color:#2471a3;color:#fff}
+  .act.green{background:#1e8449;border-color:#1e8449;color:#fff}
+  .act.yellow{background:#b7950b;border-color:#b7950b;color:#fff}
+  .big{font:700 30px/1 ui-monospace,Menlo,monospace;color:#fff}
+  .verdict{margin-top:10px;border-radius:10px;padding:10px 11px;font-size:11px;line-height:1.75;border:1px solid var(--border);color:var(--amber);background:rgba(255,214,107,.06)}
+  .rows{margin-top:10px;border-top:1px solid var(--border);padding-top:9px;display:flex;flex-direction:column;gap:6px}
+  .row{display:flex;justify-content:space-between;font:500 11px/1.5 ui-monospace,Menlo,monospace}
+  .row span:first-child{color:var(--muted)}
+  .note{font:10px/1.7 ui-monospace,Menlo,monospace;color:var(--muted);margin-top:9px}
+  @media(max-width:767px){.app{padding:6px;gap:6px}main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(260px,1fr) auto}}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/* ===== POLISH:LAYER (auto-injected by scripts/polish.mjs) ===== */
+:root{
+  --pl-accent:#ff2d55;
+  --pl-accent-2:#7c5cff;
+  --pl-cyan:#39e0ff;
+  --pl-shadow:0 22px 60px -30px rgba(0,0,0,.95);
+}
+html{scrollbar-color:rgba(255,255,255,.18) transparent}
+body::after{
+  content:"";
+  position:fixed;
+  inset:-25%;
+  z-index:0;
+  pointer-events:none;
+  background:
+    radial-gradient(ellipse 38% 30% at 14% 6%, rgba(124,92,255,.20), transparent 72%),
+    radial-gradient(ellipse 32% 28% at 86% 94%, rgba(57,224,255,.13), transparent 72%),
+    radial-gradient(ellipse 26% 22% at 72% 8%, rgba(255,45,85,.12), transparent 72%);
+  animation:pl-aurora 26s ease-in-out infinite alternate;
+}
+@keyframes pl-aurora{
+  from{transform:translate3d(-2%,-1%,0) scale(1)}
+  to{transform:translate3d(2%,1.5%,0) scale(1.1)}
+}
+.app{position:relative;z-index:1;isolation:isolate;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+html,body{overscroll-behavior-y:contain;-webkit-tap-highlight-color:transparent}
+button,input[type=range],.chip,.reagent,.act,.freq,.letter,.tabs button{touch-action:manipulation}
+
+/* Elevated glass surfaces with gradient hairline */
+.panel{
+  position:relative;
+  background:
+    linear-gradient(158deg, rgba(255,255,255,.07), rgba(255,255,255,.012) 46%),
+    rgba(15,15,23,.76);
+  border:1px solid rgba(255,255,255,.11);
+  box-shadow:var(--pl-shadow), inset 0 1px 0 rgba(255,255,255,.07);
+  -webkit-backdrop-filter:blur(16px) saturate(150%);
+  backdrop-filter:blur(16px) saturate(150%);
+}
+.panel::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  border-radius:inherit;
+  padding:1px;
+  pointer-events:none;
+  opacity:.75;
+  background:linear-gradient(135deg,rgba(255,255,255,.18),transparent 28%,transparent 72%,rgba(124,92,255,.20));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;
+  mask-composite:exclude;
+}
+
+/* Section headings with accent rail */
+.panel h2,.panel h1{position:relative;padding-left:12px;color:#f2f3f8;font-weight:700}
+.panel h2::before{
+  content:"";
+  position:absolute;
+  left:0;
+  top:50%;
+  transform:translateY(-50%);
+  width:3px;
+  height:13px;
+  border-radius:3px;
+  background:linear-gradient(180deg,var(--pl-accent),var(--pl-accent-2));
+  box-shadow:0 0 12px rgba(255,45,85,.55);
+}
+
+/* Tactile controls */
+.chip,.reagent,.act,.freq,.letter,.tabs button,.cell,.target{
+  transition:transform .2s cubic-bezier(.2,.9,.25,1.3),box-shadow .2s,border-color .2s,background .2s,opacity .2s;
+  cursor:pointer;
+}
+.chip:hover,.reagent:hover,.act:hover,.freq:hover,.letter:hover,.tabs button:hover{
+  transform:translateY(-2px);
+  box-shadow:0 12px 24px -12px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.16);
+}
+.chip:active,.reagent:active,.act:active,.freq:active,.letter:active,.tabs button:active{transform:scale(.94)}
+.act.primary,.chip.on,.reagent.on,.freq.on,.letter.on,.tabs button.active{
+  box-shadow:0 10px 26px -12px rgba(255,45,85,.9),0 0 0 1px rgba(255,255,255,.12),inset 0 1px 0 rgba(255,255,255,.25);
+}
+input[type=range]::-webkit-slider-thumb{
+  box-shadow:0 0 0 4px rgba(255,45,85,.15),0 0 16px rgba(255,45,85,.6)!important;
+}
+input[type=range]::-moz-range-thumb{
+  box-shadow:0 0 0 4px rgba(255,45,85,.15),0 0 16px rgba(255,45,85,.6)!important;
+}
+
+/* Numeric display glow */
+.big,.pi-value,.freq-big,.score b,.name{font-variant-numeric:tabular-nums;text-shadow:0 0 30px rgba(124,92,255,.38)}
+
+/* Accessible focus + refined scrollbar */
+:focus-visible{outline:2px solid var(--pl-cyan)!important;outline-offset:3px!important}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:99px}
+::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.30)}
+
+/* Entrance choreography */
+@keyframes pl-rise{from{opacity:0;transform:translateY(16px) scale(.99)}to{opacity:1;transform:none}}
+header,.tabs,.panel{animation:pl-rise .55s cubic-bezier(.2,.8,.2,1) both}
+.panel:nth-of-type(2){animation-delay:.07s}
+.panel:nth-of-type(3){animation-delay:.13s}
+
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+/* ===== END POLISH:LAYER ===== */
+
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="title"><span class="dot"></span><span>🌀 视错觉实验室</span></div>
+    <div class="tabs">
+      <button data-mode="checker" class="active">棋盘阴影</button>
+      <button data-mode="stroop">Stroop</button>
+      <button data-mode="muller">缪勒-莱尔</button>
+    </div>
+  </header>
+  <main>
+    <section class="panel stage" id="stage"></section>
+    <aside class="panel"><h2>原理与体验</h2><div id="side"></div></aside>
+  </main>
+</div>
+<script>
+(function(){
+  'use strict';
+  var stage=document.getElementById('stage'),side=document.getElementById('side');
+  var mode='checker';
+
+  function setMode(m){mode=m;document.querySelectorAll('.tabs button').forEach(function(b){b.classList.toggle('active',b.dataset.mode===m);});render();}
+  function render(){
+    if(mode==='checker')renderChecker();else if(mode==='stroop')renderStroop();else renderMuller();
+  }
+
+  function renderChecker(){
+    stage.innerHTML='<canvas id="ck" width="440" height="300"></canvas>';
+    var c=document.getElementById('ck'),x=c.getContext('2d');
+    var s=36, cols=8, rows=6, ox=30, oy=18;
+    for(var r=0;r<rows;r++)for(var col=0;col<cols;col++){
+      x.fillStyle=(r+col)%2===0?'#b9b9b9':'#6b6b6b';
+      x.fillRect(ox+col*s,oy+r*s,s,s);
+    }
+    // Cylinder casting a shadow across the board.
+    x.fillStyle='rgba(0,0,0,0.30)';
+    x.beginPath();x.ellipse(220,190,150,42,0,0,6.284);x.fill();
+    x.fillStyle='#8a8a8a';x.fillRect(186,40,60,150);
+    x.beginPath();x.ellipse(216,40,30,10,0,0,6.284);x.fill();
+    // A and B are literally the same grey; context makes them look different.
+    x.fillStyle='#8a8a8a';x.fillRect(ox+1*s,oy+4*s,s,s);
+    x.fillStyle='#8a8a8a';x.fillRect(ox+5*s,oy+2*s,s,s);
+    x.fillStyle='#fff';x.font='bold 13px sans-serif';
+    x.fillText('A',ox+s+12,oy+4*s+22);x.fillText('B',ox+5*s+12,oy+2*s+22);
+    side.innerHTML='<h2>棋盘阴影错觉</h2><div class="big">A = B</div>'+
+      '<div class="verdict">A 与 B 两个方格使用了<b>完全相同的灰色</b>（#8a8a8a）。<br><br>大脑把当前方圆柱视为遮挡光源的物体，自动"减去"阴影，于是阴影中的 B 被感知为更亮的格子，而 A 被感知为更暗。<br><br>这是<b>恒常性</b>（color constancy）机制的副作用：视觉系统优先推断物体"本来的颜色"，而不是视网膜接收到的光强。</div>'+
+      '<div class="note">试着用手指遮住周围格子，只留 A 和 B —— 错觉会明显减弱。</div>';
+  }
+
+  var words=[['红','red'],['蓝','blue'],['绿','green'],['黄','yellow']];
+  var colorMap={red:'#e74c3c',blue:'#3498db',green:'#2ecc71',yellow:'#f1c40f'};
+  var stroop={congruent:[0,0],incongruent:[0,0],total:0,start:0,current:null};
+  function newStroop(congruent){
+    var i=Math.floor(Math.random()*words.length);
+    var text=words[i][0], ink=congruent?words[i][1]:words[(i+1+Math.floor(Math.random()*3))%words.length][1];
+    stroop.current={ink:ink,congruent:congruent};
+    stage.innerHTML='<div style="text-align:center"><div class="stroop-word" id="w" style="color:'+colorMap[ink]+'">'+text+'</div>'+
+      '<div style="font-size:11px;color:var(--muted);margin-top:18px">请说出<strong>字的颜色</strong>，不要读字义</div>'+
+      '<div class="buttons" style="max-width:360px;margin:0 auto">'+
+      Object.keys(colorMap).map(function(k){return '<button class="act '+k+'" data-k="'+k+'">'+({red:'红',blue:'蓝',green:'绿',yellow:'黄'})[k]+'</button>';}).join('')+
+      '</div><div style="margin-top:12px;font:11px ui-monospace,monospace;color:var(--muted)" id="fb"></div></div>';
+    stroop.start=performance.now();
+    document.querySelectorAll('.buttons .act').forEach(function(b){b.onclick=function(){
+      var ms=performance.now()-stroop.start;
+      var ok=this.dataset.k===stroop.current.ink;
+      var key=stroop.current.congruent?'congruent':'incongruent';
+      stroop[key][0]+=ok?1:0;stroop[key][1]+=1;stroop.total++;
+      document.getElementById('fb').textContent=(ok?'✓ 正确':'✗ 答错')+' · '+Math.round(ms)+' ms';
+      setTimeout(function(){newStroop(!stroop.current.congruent);},450);
+    };});
+  }
+  function renderStroop(){
+    newStroop(true);
+    var c=stroop.congruent,i=stroop.incongruent;
+    var cAcc=c[1]?Math.round(c[0]/c[1]*100):0, iAcc=i[1]?Math.round(i[0]/i[1]*100):0;
+    side.innerHTML='<h2>Stroop 效应</h2>'+
+      '<div class="rows"><div class="row"><span>一致条件正确率</span><span>'+cAcc+'%</span></div>'+
+      '<div class="row"><span>冲突条件正确率</span><span>'+iAcc+'%</span></div>'+
+      '<div class="row"><span>总试次</span><span>'+stroop.total+'</span></div></div>'+
+      '<div class="verdict">当字义（如"红"）与墨水颜色（如蓝色）冲突时，说出墨色会变慢、错误率上升。<br><br>原因是<b>自动化阅读</b>：识字是高度练习化的自动过程，会抢先激活"红"的概念，而命名颜色需要受控注意来抑制这一干扰。<br><br>前额叶皮层负责这种抑制控制。</div>'+
+      '<div class="note">题目要求交替出现一致 / 冲突条件。点击彩色按钮作答。</div>';
+  }
+
+  function renderMuller(){
+    stage.innerHTML='<canvas id="ml" width="440" height="300"></canvas>';
+    var c=document.getElementById('ml'),x=c.getContext('2d');
+    x.clearRect(0,0,440,300);
+    x.strokeStyle='#ffd66b';x.lineWidth=3;
+    // Top: line with inward fins; Bottom: line with outward fins; equal length.
+    function line(y,outward){
+      var x1=90,x2=350;
+      x.beginPath();x.moveTo(x1,y);x.lineTo(x2,y);x.stroke();
+      x.beginPath();
+      if(outward){x.moveTo(x1,y);x.lineTo(x1-22,y-16);x.moveTo(x1,y);x.lineTo(x1-22,y+16);
+        x.moveTo(x2,y);x.lineTo(x2+22,y-16);x.moveTo(x2,y);x.lineTo(x2+22,y+16);}
+      else{x.moveTo(x1,y);x.lineTo(x1+22,y-16);x.moveTo(x1,y);x.lineTo(x1+22,y+16);
+        x.moveTo(x2,y);x.lineTo(x2-22,y-16);x.moveTo(x2,y);x.lineTo(x2-22,y+16);}
+      x.stroke();
+    }
+    line(110,false);line(210,true);
+    x.fillStyle='rgba(255,255,255,.45)';x.font='11px sans-serif';
+    x.fillText('两条横线长度完全相同：260 px',110,275);
+    side.innerHTML='<h2>缪勒-莱尔错觉</h2><div class="big">260 = 260</div>'+
+      '<div class="verdict">上下两条线段<b>完全等长</b>，但箭头向内的那条看起来更短，箭头向外的看起来更长。<br><br>主流解释是<b>深度线索误用</b>：箭头向内的图形被无意识地解读为"远离观察者的房间内角"，箭头向外的被解读为"靠近观察者的外角"。在 size–distance 恒常性下，大脑按"距离更远则实际更长"进行补偿，导致感知长度不同。<br><br>跨文化研究发现，生活在"直角建筑环境"中的人更容易受此错觉影响。</div>'+
+      '<div class="note">用尺子量一下 —— 数字不会骗人，但你的视觉会。</div>';
+  }
+
+  document.querySelectorAll('.tabs button').forEach(function(b){b.onclick=function(){setMode(b.dataset.mode);};});
+  render();
+})();
+</script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<!-- POLISH:JS:START -->
+<script>
+(function(){
+  'use strict';
+  if(window.__polishReady)return;
+  window.__polishReady=true;
+  var st=document.createElement('style');
+  st.textContent='@keyframes pl-ripple{to{transform:scale(1);opacity:0}}';
+  document.head.appendChild(st);
+  document.addEventListener('pointerdown',function(e){
+    var t=e.target&&e.target.closest?e.target.closest('.act.primary,.chip,.reagent,.tabs button'):null;
+    if(!t)return;
+    var rect=t.getBoundingClientRect();
+    var size=Math.max(rect.width,rect.height)*2.4;
+    var r=document.createElement('span');
+    r.style.cssText='position:absolute;border-radius:50%;pointer-events:none;background:rgba(255,255,255,.30);transform:scale(0);animation:pl-ripple .55s ease-out forwards;z-index:0';
+    r.style.width=size+'px';r.style.height=size+'px';
+    r.style.left=(e.clientX-rect.left-size/2)+'px';
+    r.style.top=(e.clientY-rect.top-size/2)+'px';
+    if(getComputedStyle(t).position==='static')t.style.position='relative';
+    var prev=t.style.overflow;
+    t.style.overflow='hidden';
+    t.appendChild(r);
+    setTimeout(function(){if(r.parentNode)r.parentNode.removeChild(r);t.style.overflow=prev;},620);
+  });
+})();
+</script>
+<!-- POLISH:JS:END -->
+
+</body>
+</html>

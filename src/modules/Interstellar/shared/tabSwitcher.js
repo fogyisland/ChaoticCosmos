@@ -1,5 +1,6 @@
 // vibecomos/src/modules/Interstellar/shared/tabSwitcher.js
 import { tween } from '../../../utils/tween.js';
+import { TAB_CAMERAS } from './cameraPresets.js';
 
 /**
  * 顶部 tab bar + 切 tab 时把 camera + controls.target 补间到新预设。
@@ -13,6 +14,9 @@ import { tween } from '../../../utils/tween.js';
 export function createTabSwitcher({ container, tabs, onSwitch, camera, controls }) {
   let activeId = tabs[0].id;
   let busy = false; // 防止补间期间重复切换
+  let disposed = false;
+  let cancelTweens = [];
+  let switchTimer = null;
   const buttons = new Map();
 
   // 768px 以下的窄屏需要更小的 padding 和字号,否则 6 个 tab 一行
@@ -100,8 +104,18 @@ export function createTabSwitcher({ container, tabs, onSwitch, camera, controls 
     else if (mq.addListener) mq.addListener(onMqChange);
   }
 
+  function cancelPending() {
+    cancelTweens.forEach((cancel) => cancel());
+    cancelTweens = [];
+    if (switchTimer !== null) {
+      clearTimeout(switchTimer);
+      switchTimer = null;
+    }
+  }
+
   function setActive(id, opts = {}) {
-    if (id === activeId || busy) return;
+    if (disposed || id === activeId || busy) return;
+    cancelPending();
     busy = true;
     // 视觉更新立刻反馈
     buttons.forEach((b, bId) => {
@@ -113,42 +127,47 @@ export function createTabSwitcher({ container, tabs, onSwitch, camera, controls 
 
     // skipTween —— 调用方已经自己把镜头补间到目标预设(例如系统 tab 的
     // 点击行星飞向表面),不需要 tabSwitcher 再做一次 2 秒的"绕路"补间,
-    // 否则飞到位之后镜头会被弹回 (0, 0.6, 18) 再重新去新位置。
+    // 否则飞到位之后镜头会被弹回默认位置再重新去新位置。
     if (opts.skipTween) {
-      setTimeout(() => {
+      switchTimer = setTimeout(() => {
+        switchTimer = null;
+        if (disposed) return;
         busy = false;
         onSwitch(id);
       }, 0);
       return;
     }
 
-    // 镜头补间:从当前位置 → (0, 0.6, 18)(默认正面预设)。
-    // 后续 task 会扩展预设字典,这里先用固定预设。
+    // 镜头补间到目标 tab 的预设机位（cameraPresets.js 集中维护）。
+    // 未知 tab 退回通用正面预设，保证新加 tab 不会崩。
+    const preset = TAB_CAMERAS[id] || { pos: [0, 0.6, 18], target: [0, 0, 0] };
     const from = { x: camera.position.x, y: camera.position.y, z: camera.position.z };
     const tgtFrom = { x: controls.target.x, y: controls.target.y, z: controls.target.z };
-    const to = { x: 0, y: 0.6, z: 18 };
-    const tgtTo = { x: 0, y: 0, z: 0 };
-    let camPos = { ...from };
-    let tgtPos = { ...tgtFrom };
+    const to = { x: preset.pos[0], y: preset.pos[1], z: preset.pos[2] };
+    const tgtTo = { x: preset.target[0], y: preset.target[1], z: preset.target[2] };
 
-    tween(from, to, 2.0, (p) => {
-      camPos = p;
+    cancelTweens.push(tween(from, to, 2.0, (p) => {
+      if (disposed) return;
       camera.position.set(p.x, p.y, p.z);
-    });
-    tween(tgtFrom, tgtTo, 2.0, (p) => {
-      tgtPos = p;
+    }));
+    cancelTweens.push(tween(tgtFrom, tgtTo, 2.0, (p) => {
+      if (disposed) return;
       controls.target.set(p.x, p.y, p.z);
       controls.update();
     }, () => {
+      if (disposed) return;
+      cancelTweens = [];
       busy = false;
       onSwitch(id);
-    });
+    }));
   }
 
   return {
     getActiveId: () => activeId,
     setActive,
     dispose() {
+      disposed = true;
+      cancelPending();
       if (mq) {
         if (mq.removeEventListener) mq.removeEventListener('change', onMqChange);
         else if (mq.removeListener) mq.removeListener(onMqChange);

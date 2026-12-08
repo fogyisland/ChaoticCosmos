@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>蒙特卡洛求 π · 混沌宇宙</title>
+<style>
+  :root {
+    --bg: #0b0b10;
+    --panel: rgba(20, 20, 26, 0.62);
+    --border: rgba(255, 255, 255, 0.10);
+    --text: #e7e7ea;
+    --muted: rgba(231, 231, 234, 0.55);
+    --red: #ff2442;
+    --pink: #ff5b7c;
+    --inner: #ffd66b;
+    --outer: #5dade2;
+    --good: #7fe5a0;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+
+  /* Subtle starfield-ish radial backdrop, pure CSS, no external assets. */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(circle at 18% 22%, rgba(255, 91, 124, 0.10), transparent 42%),
+      radial-gradient(circle at 82% 78%, rgba(93, 173, 226, 0.08), transparent 46%);
+  }
+
+  .app {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding: 12px;
+    gap: 10px;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex: 0 0 auto;
+  }
+
+  .title {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--red);
+    flex: none;
+    animation: twinkle 2.4s ease-in-out infinite;
+  }
+
+  @keyframes twinkle {
+    0%, 100% { opacity: 1; box-shadow: 0 0 10px var(--red); }
+    50% { opacity: 0.45; box-shadow: 0 0 3px var(--red); }
+  }
+
+  .badge {
+    font: 500 11px/1 ui-monospace, Menlo, Consolas, monospace;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 6px 10px;
+    white-space: nowrap;
+  }
+
+  main {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 10px;
+  }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+  }
+
+  .stage {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  #scatter {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: crosshair;
+  }
+
+  .stage-tip {
+    position: absolute;
+    left: 12px;
+    bottom: 12px;
+    font-size: 11px;
+    color: var(--muted);
+    pointer-events: none;
+    letter-spacing: 0.02em;
+  }
+
+  .side {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+
+  .card { padding: 14px; }
+
+  .card h2 {
+    margin: 0 0 10px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    color: var(--muted);
+  }
+
+  .pi-value {
+    font: 700 clamp(30px, 6vw, 44px)/1.05 ui-monospace, Menlo, Consolas, monospace;
+    color: #fff;
+    letter-spacing: -0.02em;
+  }
+
+  .pi-sub {
+    margin-top: 6px;
+    font: 500 11px/1.7 ui-monospace, Menlo, Consolas, monospace;
+    color: var(--muted);
+  }
+
+  .pi-sub b { color: var(--inner); font-weight: 600; }
+
+  .rows {
+    margin-top: 12px;
+    border-top: 1px solid var(--border);
+    padding-top: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    font: 500 12px/1.5 ui-monospace, Menlo, Consolas, monospace;
+  }
+
+  .row span:first-child { color: var(--muted); }
+  .row span:last-child { color: var(--text); font-variant-numeric: tabular-nums; }
+  .row .good { color: var(--good); }
+  .row .warn { color: var(--inner); }
+  .row .bad { color: var(--pink); }
+
+  .control { margin-top: 12px; }
+  .control:first-of-type { margin-top: 0; }
+
+  .control label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    margin-bottom: 6px;
+    color: rgba(231, 231, 234, 0.8);
+  }
+
+  .control label output {
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+    color: var(--pink);
+  }
+
+  input[type="range"] {
+    width: 100%;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--red);
+    -webkit-appearance: none;
+    appearance: none;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.16);
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    margin-top: -5px;
+    border-radius: 50%;
+    background: var(--red);
+    box-shadow: 0 0 8px rgba(255, 36, 66, 0.6);
+  }
+
+  input[type="range"]::-moz-range-track {
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.16);
+  }
+
+  input[type="range"]::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border: none;
+    border-radius: 50%;
+    background: var(--red);
+  }
+
+  .switch {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .switch input { accent-color: var(--red); width: 15px; height: 15px; cursor: pointer; }
+
+  .buttons {
+    display: flex;
+    gap: 8px;
+    margin-top: 14px;
+  }
+
+  button {
+    flex: 1;
+    padding: 9px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.12s, background 0.2s;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button:hover { background: rgba(255, 255, 255, 0.14); }
+  button:active { transform: scale(0.96); }
+  button.primary { background: var(--red); border-color: var(--red); color: #fff; }
+  button.primary:hover { background: #ff3d57; }
+
+  #trend {
+    display: block;
+    width: 100%;
+    height: 110px;
+  }
+
+  .legend {
+    display: flex;
+    gap: 12px;
+    margin-top: 8px;
+    font-size: 10px;
+    color: var(--muted);
+  }
+
+  .legend i {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-right: 4px;
+    vertical-align: 0;
+  }
+
+  footer {
+    flex: 0 0 auto;
+    font: 500 11px/1.7 ui-monospace, Menlo, Consolas, monospace;
+    color: var(--muted);
+    border-top: 1px solid var(--border);
+    padding-top: 8px;
+  }
+
+  footer b { color: rgba(231, 231, 234, 0.85); font-weight: 600; }
+
+  @media (max-width: 767px) {
+    .app { padding: 8px; gap: 8px; }
+    main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(260px, 1fr) auto; }
+    .side { overflow-y: visible; }
+    .badge { display: none; }
+    .card { padding: 12px; }
+    .pi-value { font-size: 32px; }
+    footer { font-size: 10px; }
+  }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/* ===== POLISH:LAYER (auto-injected by scripts/polish.mjs) ===== */
+:root{
+  --pl-accent:#ff2d55;
+  --pl-accent-2:#7c5cff;
+  --pl-cyan:#39e0ff;
+  --pl-shadow:0 22px 60px -30px rgba(0,0,0,.95);
+}
+html{scrollbar-color:rgba(255,255,255,.18) transparent}
+body::after{
+  content:"";
+  position:fixed;
+  inset:-25%;
+  z-index:0;
+  pointer-events:none;
+  background:
+    radial-gradient(ellipse 38% 30% at 14% 6%, rgba(124,92,255,.20), transparent 72%),
+    radial-gradient(ellipse 32% 28% at 86% 94%, rgba(57,224,255,.13), transparent 72%),
+    radial-gradient(ellipse 26% 22% at 72% 8%, rgba(255,45,85,.12), transparent 72%);
+  animation:pl-aurora 26s ease-in-out infinite alternate;
+}
+@keyframes pl-aurora{
+  from{transform:translate3d(-2%,-1%,0) scale(1)}
+  to{transform:translate3d(2%,1.5%,0) scale(1.1)}
+}
+.app{position:relative;z-index:1;isolation:isolate;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+html,body{overscroll-behavior-y:contain;-webkit-tap-highlight-color:transparent}
+button,input[type=range],.chip,.reagent,.act,.freq,.letter,.tabs button{touch-action:manipulation}
+
+/* Elevated glass surfaces with gradient hairline */
+.panel{
+  position:relative;
+  background:
+    linear-gradient(158deg, rgba(255,255,255,.07), rgba(255,255,255,.012) 46%),
+    rgba(15,15,23,.76);
+  border:1px solid rgba(255,255,255,.11);
+  box-shadow:var(--pl-shadow), inset 0 1px 0 rgba(255,255,255,.07);
+  -webkit-backdrop-filter:blur(16px) saturate(150%);
+  backdrop-filter:blur(16px) saturate(150%);
+}
+.panel::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  border-radius:inherit;
+  padding:1px;
+  pointer-events:none;
+  opacity:.75;
+  background:linear-gradient(135deg,rgba(255,255,255,.18),transparent 28%,transparent 72%,rgba(124,92,255,.20));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;
+  mask-composite:exclude;
+}
+
+/* Section headings with accent rail */
+.panel h2,.panel h1{position:relative;padding-left:12px;color:#f2f3f8;font-weight:700}
+.panel h2::before{
+  content:"";
+  position:absolute;
+  left:0;
+  top:50%;
+  transform:translateY(-50%);
+  width:3px;
+  height:13px;
+  border-radius:3px;
+  background:linear-gradient(180deg,var(--pl-accent),var(--pl-accent-2));
+  box-shadow:0 0 12px rgba(255,45,85,.55);
+}
+
+/* Tactile controls */
+.chip,.reagent,.act,.freq,.letter,.tabs button,.cell,.target{
+  transition:transform .2s cubic-bezier(.2,.9,.25,1.3),box-shadow .2s,border-color .2s,background .2s,opacity .2s;
+  cursor:pointer;
+}
+.chip:hover,.reagent:hover,.act:hover,.freq:hover,.letter:hover,.tabs button:hover{
+  transform:translateY(-2px);
+  box-shadow:0 12px 24px -12px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.16);
+}
+.chip:active,.reagent:active,.act:active,.freq:active,.letter:active,.tabs button:active{transform:scale(.94)}
+.act.primary,.chip.on,.reagent.on,.freq.on,.letter.on,.tabs button.active{
+  box-shadow:0 10px 26px -12px rgba(255,45,85,.9),0 0 0 1px rgba(255,255,255,.12),inset 0 1px 0 rgba(255,255,255,.25);
+}
+input[type=range]::-webkit-slider-thumb{
+  box-shadow:0 0 0 4px rgba(255,45,85,.15),0 0 16px rgba(255,45,85,.6)!important;
+}
+input[type=range]::-moz-range-thumb{
+  box-shadow:0 0 0 4px rgba(255,45,85,.15),0 0 16px rgba(255,45,85,.6)!important;
+}
+
+/* Numeric display glow */
+.big,.pi-value,.freq-big,.score b,.name{font-variant-numeric:tabular-nums;text-shadow:0 0 30px rgba(124,92,255,.38)}
+
+/* Accessible focus + refined scrollbar */
+:focus-visible{outline:2px solid var(--pl-cyan)!important;outline-offset:3px!important}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:99px}
+::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.30)}
+
+/* Entrance choreography */
+@keyframes pl-rise{from{opacity:0;transform:translateY(16px) scale(.99)}to{opacity:1;transform:none}}
+header,.tabs,.panel{animation:pl-rise .55s cubic-bezier(.2,.8,.2,1) both}
+.panel:nth-of-type(2){animation-delay:.07s}
+.panel:nth-of-type(3){animation-delay:.13s}
+
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+/* ===== END POLISH:LAYER ===== */
+
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="title"><span class="dot"></span>🎯 蒙特卡洛求 π</div>
+    <div class="badge">混沌宇宙 · 单页实验</div>
+  </header>
+
+  <main>
+    <section class="stage panel">
+      <canvas id="scatter" aria-label="蒙特卡洛投点画布"></canvas>
+      <div class="stage-tip">点击画布可手动投一个点 · 圆内 <span style="color:var(--inner)">●</span> 圆外 <span style="color:var(--outer)">●</span></div>
+    </section>
+
+    <aside class="side">
+      <section class="card panel">
+        <h2>当前估计</h2>
+        <div class="pi-value" id="piValue">—</div>
+        <div class="pi-sub">真值 π = 3.141592653589793<br>公式 <b>π ≈ 4 × M / N</b></div>
+        <div class="rows">
+          <div class="row"><span>投点总数 N</span><span id="total">0</span></div>
+          <div class="row"><span>圆内点数 M</span><span id="inside">0</span></div>
+          <div class="row"><span>比例 4M/N</span><span id="ratio">—</span></div>
+          <div class="row"><span>绝对误差</span><span id="error">—</span></div>
+          <div class="row"><span>理论波动 ~1/√N</span><span id="sigma">—</span></div>
+        </div>
+      </section>
+
+      <section class="card panel">
+        <h2>控制面板</h2>
+        <div class="control">
+          <label>投掷速率 <output id="rateOut">200 点/秒</output></label>
+          <input type="range" id="rate" min="0" max="2000" step="10" value="200">
+        </div>
+        <div class="control">
+          <label>点大小 <output id="sizeOut">2 px</output></label>
+          <input type="range" id="size" min="1" max="6" step="1" value="2">
+        </div>
+        <label class="switch"><input type="checkbox" id="distinguish" checked> 区分圆内 / 圆外颜色</label>
+        <div class="buttons">
+          <button id="toggle" class="primary">⏸ 暂停</button>
+          <button id="reset">↺ 重置</button>
+        </div>
+      </section>
+
+      <section class="card panel">
+        <h2>收敛曲线</h2>
+        <canvas id="trend" aria-label="π 估计随投点数变化的收敛曲线"></canvas>
+        <div class="legend">
+          <span><i style="background:var(--inner)"></i>估计值</span>
+          <span><i style="background:rgba(255,255,255,0.45)"></i>真值 π</span>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <footer>
+    <b>算法：</b>在 [-1,1] × [-1,1] 正方形内均匀随机撒点。单位圆 x²+y² ≤ 1 的面积占比为 π/4，
+    因此 π ≈ 4 ×（圆内点数 / 总点数）。由大数定律，点数越多估计越准，误差按 1/√N 量级下降 —— 这是"用随机性兑换精度"的经典范例。
+  </footer>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var PI_TRUE = Math.PI;
+  var MAX_DRAW_POINTS = 9000;   // per-frame draw cap; statistics use all points
+  var MAX_HISTORY = 320;        // convergence samples kept for the trend chart
+
+  var scatter = document.getElementById('scatter');
+  var trend = document.getElementById('trend');
+  var sctx = scatter.getContext('2d');
+  var tctx = trend.getContext('2d');
+
+  var els = {
+    pi: document.getElementById('piValue'),
+    total: document.getElementById('total'),
+    inside: document.getElementById('inside'),
+    ratio: document.getElementById('ratio'),
+    error: document.getElementById('error'),
+    sigma: document.getElementById('sigma'),
+    rate: document.getElementById('rate'),
+    rateOut: document.getElementById('rateOut'),
+    size: document.getElementById('size'),
+    sizeOut: document.getElementById('sizeOut'),
+    distinguish: document.getElementById('distinguish'),
+    toggle: document.getElementById('toggle'),
+    reset: document.getElementById('reset'),
+  };
+
+  var points = [];       // { x, y, inside } in normalized [-1, 1] coords
+  var history = [];      // { n, pi }
+  var total = 0;
+  var insideCount = 0;
+  var running = true;
+  var rate = Number(els.rate.value);
+  var pointSize = Number(els.size.value);
+  var distinguish = els.distinguish.checked;
+  var dpr = 1;
+  var layout = { cx: 0, cy: 0, r: 1 };
+  var carry = 0;         // fractional point budget between frames
+  var lastFrame = 0;
+  var raf = 0;
+
+  function resizeCanvas(canvas, ctx) {
+    var rect = canvas.getBoundingClientRect();
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(1, Math.round(rect.width * dpr));
+    canvas.height = Math.max(1, Math.round(rect.height * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return rect;
+  }
+
+  function resize() {
+    var rect = resizeCanvas(scatter, sctx);
+    var size = Math.min(rect.width, rect.height) * 0.86;
+    layout = { cx: rect.width / 2, cy: rect.height / 2, r: size / 2 };
+    resizeCanvas(trend, tctx);
+    drawScatter();
+    drawTrend();
+  }
+
+  function addPoint(x, y) {
+    var isInside = x * x + y * y <= 1;
+    points.push({ x: x, y: y, inside: isInside });
+    total++;
+    if (isInside) insideCount++;
+    if (total % 100 === 0) {
+      history.push({ n: total, pi: 4 * insideCount / total });
+      if (history.length > MAX_HISTORY) history.shift();
+    }
+  }
+
+  function throwBatch(count) {
+    for (var i = 0; i < count; i++) {
+      addPoint(Math.random() * 2 - 1, Math.random() * 2 - 1);
+    }
+  }
+
+  function drawScatter() {
+    var w = scatter.clientWidth;
+    var h = scatter.clientHeight;
+    sctx.clearRect(0, 0, w, h);
+    var cx = layout.cx;
+    var cy = layout.cy;
+    var r = layout.r;
+
+    // Bounding square + inscribed circle.
+    sctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    sctx.lineWidth = 1;
+    sctx.strokeRect(cx - r, cy - r, r * 2, r * 2);
+    sctx.beginPath();
+    sctx.arc(cx, cy, r, 0, Math.PI * 2);
+    sctx.strokeStyle = 'rgba(255,214,107,0.42)';
+    sctx.stroke();
+
+    // Evenly sample the whole history so the cloud keeps representing the
+    // full distribution instead of only the most recent points.
+    var step = Math.max(1, Math.ceil(points.length / MAX_DRAW_POINTS));
+    var size = pointSize;
+    var half = size / 2;
+    for (var i = 0; i < points.length; i += step) {
+      var p = points[i];
+      sctx.fillStyle = distinguish
+        ? (p.inside ? 'rgba(255,214,107,0.78)' : 'rgba(93,173,226,0.62)')
+        : 'rgba(255,214,107,0.66)';
+      sctx.fillRect(cx + p.x * r - half, cy - p.y * r - half, size, size);
+    }
+  }
+
+  function drawTrend() {
+    var w = trend.clientWidth;
+    var h = trend.clientHeight;
+    tctx.clearRect(0, 0, w, h);
+
+    var pad = 6;
+    var yMin = 3.08;
+    var yMax = 3.20;
+    var toY = function (v) {
+      return pad + (1 - (v - yMin) / (yMax - yMin)) * (h - pad * 2);
+    };
+    var clampY = function (v) {
+      return Math.max(1, Math.min(h - 1, toY(v)));
+    };
+
+    // True-pi reference line.
+    tctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    tctx.setLineDash([4, 4]);
+    tctx.lineWidth = 1;
+    tctx.beginPath();
+    tctx.moveTo(0, clampY(PI_TRUE));
+    tctx.lineTo(w, clampY(PI_TRUE));
+    tctx.stroke();
+    tctx.setLineDash([]);
+
+    if (history.length < 2) return;
+    tctx.beginPath();
+    for (var i = 0; i < history.length; i++) {
+      var x = (i / (history.length - 1)) * (w - 2) + 1;
+      var y = clampY(history[i].pi);
+      if (i === 0) tctx.moveTo(x, y);
+      else tctx.lineTo(x, y);
+    }
+    tctx.strokeStyle = '#ffd66b';
+    tctx.lineWidth = 1.6;
+    tctx.stroke();
+  }
+
+  function updateStats() {
+    var estimate = total > 0 ? 4 * insideCount / total : Number.NaN;
+    els.pi.textContent = Number.isFinite(estimate) ? estimate.toFixed(6) : '—';
+    els.total.textContent = total.toLocaleString();
+    els.inside.textContent = insideCount.toLocaleString();
+    els.ratio.textContent = Number.isFinite(estimate) ? estimate.toFixed(6) : '—';
+
+    if (!Number.isFinite(estimate)) {
+      els.error.textContent = '—';
+      els.sigma.textContent = '—';
+      return;
+    }
+    var err = Math.abs(estimate - PI_TRUE);
+    var errCls = err < 0.01 ? 'good' : err < 0.05 ? 'warn' : 'bad';
+    els.error.innerHTML = '<span class="' + errCls + '">' + err.toFixed(6) + '</span>';
+    els.sigma.textContent = total > 0 ? (1 / Math.sqrt(total)).toFixed(6) : '—';
+  }
+
+  function loop(now) {
+    if (!lastFrame) lastFrame = now;
+    var dt = Math.min((now - lastFrame) / 1000, 0.25);
+    lastFrame = now;
+
+    if (running && rate > 0) {
+      carry += rate * dt;
+      var batch = Math.floor(carry);
+      if (batch > 0) {
+        carry -= batch;
+        if (batch > 5000) batch = 5000; // guard against tab-refocus bursts
+        throwBatch(batch);
+      }
+    }
+    drawScatter();
+    drawTrend();
+    updateStats();
+    raf = requestAnimationFrame(loop);
+  }
+
+  function onRateInput() {
+    rate = Number(els.rate.value);
+    els.rateOut.textContent = rate.toLocaleString() + ' 点/秒';
+  }
+
+  function onSizeInput() {
+    pointSize = Number(els.size.value);
+    els.sizeOut.textContent = pointSize + ' px';
+  }
+
+  function onToggle() {
+    running = !running;
+    els.toggle.textContent = running ? '⏸ 暂停' : '▶ 继续';
+    els.toggle.classList.toggle('primary', running);
+  }
+
+  function onReset() {
+    points.length = 0;
+    history.length = 0;
+    total = 0;
+    insideCount = 0;
+    carry = 0;
+    updateStats();
+    drawScatter();
+    drawTrend();
+  }
+
+  function onScatterClick(e) {
+    var rect = scatter.getBoundingClientRect();
+    var x = ((e.clientX - rect.left) - layout.cx) / layout.r;
+    var y = (layout.cy - (e.clientY - rect.top)) / layout.r;
+    if (Math.abs(x) <= 1 && Math.abs(y) <= 1) addPoint(x, y);
+  }
+
+  els.rate.addEventListener('input', onRateInput);
+  els.size.addEventListener('input', onSizeInput);
+  els.distinguish.addEventListener('change', function () {
+    distinguish = els.distinguish.checked;
+  });
+  els.toggle.addEventListener('click', onToggle);
+  els.reset.addEventListener('click', onReset);
+  scatter.addEventListener('click', onScatterClick);
+  window.addEventListener('resize', resize);
+
+  onRateInput();
+  onSizeInput();
+  resize();
+  raf = requestAnimationFrame(loop);
+})();
+</script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<!-- POLISH:JS:START -->
+<script>
+(function(){
+  'use strict';
+  if(window.__polishReady)return;
+  window.__polishReady=true;
+  var st=document.createElement('style');
+  st.textContent='@keyframes pl-ripple{to{transform:scale(1);opacity:0}}';
+  document.head.appendChild(st);
+  document.addEventListener('pointerdown',function(e){
+    var t=e.target&&e.target.closest?e.target.closest('.act.primary,.chip,.reagent,.tabs button'):null;
+    if(!t)return;
+    var rect=t.getBoundingClientRect();
+    var size=Math.max(rect.width,rect.height)*2.4;
+    var r=document.createElement('span');
+    r.style.cssText='position:absolute;border-radius:50%;pointer-events:none;background:rgba(255,255,255,.30);transform:scale(0);animation:pl-ripple .55s ease-out forwards;z-index:0';
+    r.style.width=size+'px';r.style.height=size+'px';
+    r.style.left=(e.clientX-rect.left-size/2)+'px';
+    r.style.top=(e.clientY-rect.top-size/2)+'px';
+    if(getComputedStyle(t).position==='static')t.style.position='relative';
+    var prev=t.style.overflow;
+    t.style.overflow='hidden';
+    t.appendChild(r);
+    setTimeout(function(){if(r.parentNode)r.parentNode.removeChild(r);t.style.overflow=prev;},620);
+  });
+})();
+</script>
+<!-- POLISH:JS:END -->
+
+</body>
+</html>

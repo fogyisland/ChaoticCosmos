@@ -10,28 +10,30 @@ import * as THREE from 'three';
 export function createSceneHost(el, scene, camera, onResizeCb) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.setSize(el.clientWidth, el.clientHeight);
+  const width = Math.max(1, el.clientWidth);
+  const height = Math.max(1, el.clientHeight);
+  renderer.setSize(width, height);
   el.appendChild(renderer.domElement);
 
   if (camera.isPerspectiveCamera) {
-    const aspect = el.clientWidth / el.clientHeight;
-    camera.aspect = aspect;
+    camera.aspect = width / height;
     camera.updateProjectionMatrix();
   }
 
-  let resizeBound = null;
   const onResize = () => {
-    renderer.setSize(el.clientWidth, el.clientHeight);
+    const w = Math.max(1, el.clientWidth);
+    const h = Math.max(1, el.clientHeight);
+    renderer.setSize(w, h);
     if (camera.isPerspectiveCamera) {
-      camera.aspect = el.clientWidth / el.clientHeight;
+      camera.aspect = w / h;
       camera.updateProjectionMatrix();
     }
-    onResizeCb?.(el.clientWidth, el.clientHeight);
+    onResizeCb?.(w, h);
   };
-  resizeBound = onResize;
 
   const dispose = () => {
-    if (resizeBound) window.removeEventListener('resize', resizeBound);
+    window.removeEventListener('resize', onResize);
+    window.removeEventListener('orientationchange', onResize);
     if (el.contains(renderer.domElement)) el.removeChild(renderer.domElement);
     renderer.dispose();
   };

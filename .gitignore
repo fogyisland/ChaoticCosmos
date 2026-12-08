@@ -7,3 +7,5 @@ dist/
 .vite/
 xiaohongshu/*.zip
 publish/
+snap-*.png
+_t.txt

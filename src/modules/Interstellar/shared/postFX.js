@@ -31,7 +31,7 @@ export function createComposer(renderer, scene, camera) {
   function onResize() {
     renderer.getSize(size);
     composer.setSize(size.x, size.y);
-    bloomPass.resolution = size;
+    bloomPass.setSize(size.x, size.y);
   }
   window.addEventListener('resize', onResize);
 
@@ -49,6 +49,9 @@ export function createComposer(renderer, scene, camera) {
     dispose() {
       window.removeEventListener('resize', onResize);
       composer.passes.forEach((p) => p.dispose?.());
+      // EffectComposer owns two full-screen render targets that are not
+      // freed by disposing the passes individually.
+      composer.dispose?.();
     },
   };
 }

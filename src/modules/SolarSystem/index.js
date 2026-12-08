@@ -17,7 +17,12 @@ export function createSolarSystem(el) {
   let last = performance.now();
   let raf;
   const frame = (now) => {
-    const dt = (now - last) / 1000;
+    if (document.hidden) {
+      last = now;
+      raf = requestAnimationFrame(frame);
+      return;
+    }
+    const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     t += dt * speed * SIM_YEARS_PER_SEC_PER_SLIDER_UNIT;
     r.render(positionsAt(t, 1), t);
@@ -30,6 +35,8 @@ export function createSolarSystem(el) {
     setZoom(v) { r.setZoom(v); },
     setOrbitMode(mode) { r.setOrbitMode(mode); },
     setShowPlanetNames(show) { r.setShowPlanetNames(show); },
+    setShowMoonPhase(show) { r.setShowMoonPhase(show); },
+    setAtmosphere(show) { r.setAtmosphere(show); },
     flyTo(name) { return r.flyTo(name); },
     setAutoRotate(v) { r.setAutoRotate(v); },
     dispose() { cancelAnimationFrame(raf); r.dispose(); },

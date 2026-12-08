@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { createSceneHost } from '../_shared/sceneHost.js';
 import { attachOrbitControls } from '../_shared/orbitControls.js';
 import { createNameSprite, colorToHex } from '../_shared/nameSprite.js';
-import { createPlanetTexture, createSunTexture } from './planetTextures.js';
+import { createPlanetTexture, createSunTexture, createMoonTexture } from './planetTextures.js';
 import { PLANETS } from './orbits.js';
 import { orbitalState } from '../../utils/kepler.js';
 
@@ -68,6 +68,71 @@ const KUIPER_BELT = {
 
 const STARFIELD = { count: 5000, innerR: 60, outerR: 140 };
 
+// Moon phase shader. The Sun is the point light at the scene origin, so
+// the direction toward it is simply -worldPosition. Because the normal and
+// sun direction are both in world space, the illuminated fraction actually
+// visible from the camera (the phase) follows without any extra uniform.
+const MOON_PHASE_VERT = `
+  varying vec3 vWorldNormal;
+  varying vec3 vWorldPos;
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    vWorldNormal = normalize(mat3(modelMatrix) * normal);
+    vec4 world = modelMatrix * vec4(position, 1.0);
+    vWorldPos = world.xyz;
+    gl_Position = projectionMatrix * viewMatrix * world;
+  }
+`;
+
+const MOON_PHASE_FRAG = `
+  uniform sampler2D uMap;
+  varying vec3 vWorldNormal;
+  varying vec3 vWorldPos;
+  varying vec2 vUv;
+  void main() {
+    vec3 N = normalize(vWorldNormal);
+    vec3 L = normalize(-vWorldPos);
+    float ndl = dot(N, L);
+    float day = smoothstep(-0.10, 0.14, ndl);
+    vec3 base = texture2D(uMap, vUv).rgb;
+    vec3 lit = base * (0.10 + 0.90 * day);
+    vec3 earthshine = base * vec3(0.10, 0.13, 0.20) * (1.0 - day);
+    float terminator = exp(-pow(ndl * 7.0, 2.0)) * 0.18;
+    gl_FragColor = vec4(lit + earthshine + vec3(1.0, 0.72, 0.42) * terminator, 1.0);
+  }
+`;
+
+// Atmospheric limb glow: a slightly larger BackSide shell with additive
+// blending. Fresnel concentrates the glow at the rim; the day/night term
+// keeps the night limb dark, which reads as scattering rather than a flat
+// halo. No clipping planes — the shell is an optical effect, not a solid.
+const ATMO_VERT = `
+  varying vec3 vWorldNormal;
+  varying vec3 vWorldPos;
+  void main() {
+    vWorldNormal = normalize(mat3(modelMatrix) * normal);
+    vec4 world = modelMatrix * vec4(position, 1.0);
+    vWorldPos = world.xyz;
+    gl_Position = projectionMatrix * viewMatrix * world;
+  }
+`;
+
+const ATMO_FRAG = `
+  uniform vec3 uColor;
+  varying vec3 vWorldNormal;
+  varying vec3 vWorldPos;
+  void main() {
+    vec3 N = normalize(vWorldNormal);
+    vec3 V = normalize(cameraPosition - vWorldPos);
+    vec3 L = normalize(-vWorldPos);
+    float rim = pow(1.0 - abs(dot(N, V)), 2.2);
+    float day = smoothstep(-0.35, 0.45, dot(N, L));
+    float alpha = rim * (0.18 + 0.82 * day) * 0.55;
+    gl_FragColor = vec4(uColor * rim * (0.5 + 0.5 * day), alpha);
+  }
+`;
+
 export function createSolarSystemRenderer(el) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#0b0b10');
@@ -79,7 +144,10 @@ export function createSolarSystemRenderer(el) {
   // (0,24,4) is nearly straight-down with a small Z offset so the
   // ecliptic reads as a near-flat disc on the screen (≈1.6% compression)
   // while keeping a touch of 3D depth.
-  const INITIAL_POS = new THREE.Vector3(0, 24, 4);
+  const aspect = Math.max(0.5, el.clientWidth / Math.max(1, el.clientHeight));
+  const globalY = aspect < 1 ? Math.min(46, 30 / Math.max(0.62, aspect)) : 30;
+  const globalZ = aspect < 1 ? 10 : 8;
+  const INITIAL_POS = new THREE.Vector3(0, globalY, globalZ);
   const INITIAL_TARGET = new THREE.Vector3(0, 0, 0);
   camera.position.copy(INITIAL_POS);
   const host = createSceneHost(el, scene, camera, () => {});
@@ -119,8 +187,8 @@ export function createSolarSystemRenderer(el) {
   PLANETS.forEach((p) => {
     // band: a wide thin RingGeometry, rotated to the ecliptic plane
     const band = new THREE.Mesh(
-      new THREE.RingGeometry(p.a * (1 - p.e) - 0.02, p.a * (1 + p.e) + 0.02, 96),
-      new THREE.MeshBasicMaterial({ color: p.color, side: THREE.DoubleSide, transparent: true, opacity: 0.18 }),
+      new THREE.RingGeometry(p.a * (1 - p.e) - 0.035, p.a * (1 + p.e) + 0.035, 96),
+      new THREE.MeshBasicMaterial({ color: p.color, side: THREE.DoubleSide, transparent: true, opacity: 0.30 }),
     );
     band.rotation.x = -Math.PI / 2;
     band.visible = false;
@@ -142,10 +210,11 @@ export function createSolarSystemRenderer(el) {
       }
     }
     const curve = new KeplerCurve(p.a, p.e);
-    const tubeGeo = new THREE.TubeGeometry(curve, 128, 0.018, 6, true);
+    const tubeRadius = 0.024 + p.a * 0.003;
+    const tubeGeo = new THREE.TubeGeometry(curve, 128, tubeRadius, 6, true);
     const tube = new THREE.Mesh(
       tubeGeo,
-      new THREE.MeshBasicMaterial({ color: p.color, transparent: true, opacity: 0.7 }),
+      new THREE.MeshBasicMaterial({ color: p.color, transparent: true, opacity: 0.85 }),
     );
     tube.visible = true;
     scene.add(tube);
@@ -205,7 +274,7 @@ export function createSolarSystemRenderer(el) {
   // their spherical shape as they crossed the cut. Default is now 0 so
   // the slider starts in "no clipping" state; users can drag into ± to
   // expose the planet interiors.
-  const plane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0);
+  const plane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 1);
 
   // Per-planet tilt wrapper. Saturn additionally carries a multi-layer
   // ring group attached to its mesh so it rotates with the planet.
@@ -216,6 +285,12 @@ export function createSolarSystemRenderer(el) {
   // material's `color` is white so the texture shows through at full
   // saturation. Roughness is per-planet: rocky worlds (0.85) read as
   // matte, gas/ice giants (0.6) read slightly more reflective.
+  // Shared across every moon: one procedural surface map, one phase
+  // material per moon (uniforms differ only by world position at runtime).
+  const moonMap = createMoonTexture();
+  const phaseMoons = [];
+  const atmosphereShells = [];
+
   const planetWrappers = PLANETS.map((p) => {
     const wrapper = new THREE.Group();
     const tilt = (p.axialTiltDeg * Math.PI) / 180;
@@ -239,6 +314,25 @@ export function createSolarSystemRenderer(el) {
     );
     wrapper.add(mesh);
 
+    // Atmospheric scattering shell — BackSide + additive so it only adds
+    // light around the limb instead of occluding the surface.
+    const atmoMat = new THREE.ShaderMaterial({
+      uniforms: { uColor: { value: new THREE.Color(p.color) } },
+      vertexShader: ATMO_VERT,
+      fragmentShader: ATMO_FRAG,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.BackSide,
+    });
+    const atmoShell = new THREE.Mesh(
+      new THREE.SphereGeometry(p.radius * 1.09, 32, 20),
+      atmoMat,
+    );
+    atmoShell.visible = true;
+    wrapper.add(atmoShell);
+    atmosphereShells.push(atmoShell);
+
     // Thin axial indicator (pole-to-pole line through the planet)
     const axisGeo = new THREE.CylinderGeometry(0.005, 0.005, p.radius * 2.4, 6);
     const axisMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 });
@@ -259,11 +353,29 @@ export function createSolarSystemRenderer(el) {
     // 97.77° tilt → moons orbit in that "rolled" plane). Position in
     // the orbit is updated each frame via orbitalState.
     const moonMeshes = (p.moons || []).map((m) => {
+      const plainMat = new THREE.MeshStandardMaterial({
+        color: m.color,
+        roughness: 0.85,
+        metalness: 0.0,
+      });
+      let material = plainMat;
+      // Only Earth's Moon gets the full phase treatment — other satellites
+      // are single-pixel specks at the default camera distance.
+      if (m.name === '月球') {
+        const phaseMat = new THREE.ShaderMaterial({
+          uniforms: { uMap: { value: moonMap } },
+          vertexShader: MOON_PHASE_VERT,
+          fragmentShader: MOON_PHASE_FRAG,
+        });
+        phaseMoons.push({ mesh: null, plainMat, phaseMat });
+        material = phaseMat;
+      }
       const mesh = new THREE.Mesh(
         new THREE.SphereGeometry(m.radius, 14, 10),
-        new THREE.MeshStandardMaterial({ color: m.color, roughness: 0.85, metalness: 0.0 }),
+        material,
       );
       mesh.userData.moonData = m;
+      if (m.name === '月球') phaseMoons[phaseMoons.length - 1].mesh = mesh;
       wrapper.add(mesh);
       return mesh;
     });
@@ -272,6 +384,7 @@ export function createSolarSystemRenderer(el) {
     return {
       wrapper,
       mesh,
+      atmoShell,
       axis,
       axisGeo,
       axisMat,
@@ -306,6 +419,20 @@ export function createSolarSystemRenderer(el) {
   function setShowPlanetNames(show) {
     showPlanetNames = !!show;
     planetNames.forEach((s) => { s.visible = showPlanetNames; });
+  }
+
+  let showMoonPhase = true;
+  function setShowMoonPhase(show) {
+    showMoonPhase = !!show;
+    for (const entry of phaseMoons) {
+      entry.mesh.material = showMoonPhase ? entry.phaseMat : entry.plainMat;
+    }
+  }
+
+  let showAtmosphere = true;
+  function setAtmosphere(show) {
+    showAtmosphere = !!show;
+    atmosphereShells.forEach((shell) => { shell.visible = showAtmosphere; });
   }
 
   host.renderer.localClippingEnabled = true;
@@ -372,7 +499,9 @@ export function createSolarSystemRenderer(el) {
       // toggling showPlanetNames off→on would leave the sprite at the
       // last-known coords, and toggling on from a stale state (e.g. just
       // after switching planets in flyTo) would pop labels back to (0,0,0).
-      planetNames[i].position.set(p[0], p[1] + w.radius + 0.16, p[2]);
+      // `w.radius` never existed on the wrapper object — using it made
+      // the label Y coordinate NaN and silently hid every planet name.
+      planetNames[i].position.set(p[0], p[1] + PLANETS[i].radius + 0.16, p[2]);
       // Moons orbit in the wrapper's local frame, so the axial tilt
       // automatically moves them into the planet's equatorial plane.
       // Position is set per-frame from each moon's hand-tuned period.
@@ -419,7 +548,14 @@ export function createSolarSystemRenderer(el) {
       disposeGroup(w.wrapper);
     });
     sun.geometry.dispose();
+    sun.material.map?.dispose();
     sun.material.dispose();
+    // Name sprites own a CanvasTexture on material.map — disposeGroup never
+    // sees them because they are added directly to the scene.
+    planetNames.forEach((sprite) => {
+      sprite.material?.map?.dispose();
+      sprite.material?.dispose();
+    });
     orbitBands.forEach((r) => { r.geometry.dispose(); r.material.dispose(); });
     orbitTubes.forEach((t) => { t.geometry.dispose(); t.material.dispose(); });
     celestialSphere.geometry.dispose();
@@ -436,6 +572,13 @@ export function createSolarSystemRenderer(el) {
     kuiperBelt.material.dispose();
     stars.geometry.dispose();
     stars.material.dispose();
+    // ShaderMaterial uniforms (moonMap) are not traversed by disposeGroup,
+    // and the inactive plain material is not attached to any mesh.
+    phaseMoons.forEach(({ plainMat, phaseMat }) => {
+      plainMat.dispose();
+      phaseMat.dispose();
+    });
+    moonMap.dispose();
     controls.dispose();
   }
 
@@ -445,6 +588,8 @@ export function createSolarSystemRenderer(el) {
     setZoom,
     setOrbitMode,
     setShowPlanetNames,
+    setShowMoonPhase,
+    setAtmosphere,
     flyTo: (name) => viewMgr.flyTo(name),
     setAutoRotate: (v) => { autoRotate = v; controls.autoRotate = v; },
     dispose,
@@ -685,12 +830,12 @@ function createViewManager(camera, controls, initialPos, initialTarget, getPlane
     // global: top-down with a tiny Z offset so the ecliptic reads as a
     // near-flat disc on screen (matches INITIAL_POS so first paint is
     // consistent with the preset). Polar below is the strict 0-tilt view.
-    global:    { pos: [0, 24, 4],   target: [0, 0, 0],  name: '🌌 全局视角' },
-    ecliptic:  { pos: [22, 2, 0],   target: [0, 0, 0],  name: '🌍 黄道面视角' },
-    polar:     { pos: [0, 28, 0.1], target: [0, 0, 0],  name: '❄️ 极地俯视' },
+    global:    { pos: [initialPos.x, initialPos.y, initialPos.z], target: [0, 0, 0], name: '🌌 全局视角' },
+    ecliptic:  { pos: [26, 3, 0],   target: [0, 0, 0],  name: '🌍 黄道面视角' },
+    polar:     { pos: [0, Math.max(32, initialPos.y), 0.1], target: [0, 0, 0],  name: '❄️ 极地俯视' },
     asteroid:  { pos: [0, 9, 3],    target: [0, 0, 0],  name: '☄️ 小行星带' },
-    kuiper:    { pos: [0, 22, 6],   target: [0, 0, 0],  name: '🌌 柯伊伯带' },
-    side:      { pos: [25, 0.3, 0], target: [0, 0, 0],  name: '↔️ 侧面视角' },
+    kuiper:    { pos: [0, 28, 8],   target: [0, 0, 0],  name: '🌌 柯伊伯带' },
+    side:      { pos: [28, 0.5, 0], target: [0, 0, 0],  name: '↔️ 侧面视角' },
   };
   const PLANET_OFFSETS = {
     mercury: 0.6, venus: 0.7, earth: 0.7, mars: 0.8,

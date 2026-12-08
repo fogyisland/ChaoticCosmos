@@ -13,7 +13,12 @@ export function createQueqiaoRelay(el) {
   let last = performance.now();
   let raf;
   const frame = (now) => {
-    const dt = (now - last) / 1000;
+    if (document.hidden) {
+      last = now;
+      raf = requestAnimationFrame(frame);
+      return;
+    }
+    const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     t += dt * speed;
     r.render(t);

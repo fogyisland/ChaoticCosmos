@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>25号宇宙 · 元宇宙观察</title>
+<style>
+  :root{--bg:#08080d;--panel:rgba(20,20,28,.72);--border:rgba(255,255,255,.1);
+    --text:#e7e7ea;--muted:rgba(231,231,234,.55);--red:#ff2442;--pink:#ff5b7c;--green:#7fe5a0;--amber:#ffd66b}
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden}
+  .app{position:relative;display:flex;flex-direction:column;height:100%;padding:10px;gap:8px}
+  header{display:flex;align-items:center;justify-content:space-between;flex:0 0 auto;gap:8px}
+  .title{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;white-space:nowrap}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--red);animation:pulse 2.4s infinite}
+  @keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 10px var(--red)}50%{opacity:.35;box-shadow:0 0 3px var(--red)}}
+  .phase{font:600 11px/1 ui-monospace,Menlo,monospace;padding:7px 10px;border-radius:999px;
+    border:1px solid var(--border);color:var(--amber);background:rgba(255,214,107,.08)}
+  main{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:8px}
+  .stage{position:relative;min-width:0;min-height:0;border-radius:14px;overflow:hidden;border:1px solid var(--border);background:#05050a}
+  #world{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .legend{position:absolute;left:10px;bottom:10px;font-size:10px;color:var(--muted);pointer-events:none;line-height:1.7}
+  .legend i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px}
+  .side{display:flex;flex-direction:column;gap:8px;min-height:0;overflow-y:auto}
+  .panel{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:12px}
+  .panel h2{margin:0 0 9px;font-size:10px;letter-spacing:.12em;color:var(--muted);font-weight:600}
+  .big{font:700 34px/1 ui-monospace,Menlo,monospace;color:#fff}
+  .big small{font-size:12px;color:var(--muted);font-weight:500;margin-left:6px}
+  .rows{margin-top:10px;border-top:1px solid var(--border);padding-top:8px;display:flex;flex-direction:column;gap:5px}
+  .row{display:flex;justify-content:space-between;font:500 11px/1.5 ui-monospace,Menlo,monospace}
+  .row span:first-child{color:var(--muted)}
+  .ctrl{margin-top:10px}.ctrl:first-of-type{margin-top:0}
+  .ctrl label{display:flex;justify-content:space-between;font-size:11px;margin-bottom:5px;color:rgba(231,231,234,.82)}
+  .ctrl label output{color:var(--pink);font-family:ui-monospace,Menlo,monospace}
+  input[type=range]{width:100%;height:16px;margin:0;accent-color:var(--red);-webkit-appearance:none;appearance:none;background:transparent;cursor:pointer}
+  input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:9px;background:rgba(255,255,255,.16)}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;margin-top:-5px;border-radius:50%;background:var(--red)}
+  input[type=range]::-moz-range-track{height:3px;border-radius:9px;background:rgba(255,255,255,.16)}
+  input[type=range]::-moz-range-thumb{width:13px;height:13px;border:none;border-radius:50%;background:var(--red)}
+  .btns{display:flex;gap:6px;margin-top:12px}
+  .act{flex:1;padding:9px 8px;border-radius:10px;border:1px solid var(--border);background:rgba(255,255,255,.08);
+    color:var(--text);font-size:11px;font-weight:600;cursor:pointer}
+  .act.primary{background:var(--red);border-color:var(--red);color:#fff}
+  .act:active{transform:scale(.96)}
+  #chart{display:block;width:100%;height:96px;border-radius:8px;background:rgba(0,0,0,.25)}
+  .note{font:10px/1.7 ui-monospace,Menlo,monospace;color:var(--muted);margin-top:9px}
+  @media(max-width:767px){.app{padding:6px;gap:6px}main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(260px,1fr) auto}}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/* ===== POLISH:LAYER (auto-injected by scripts/polish.mjs) ===== */
+:root{
+  --pl-accent:#ff2d55;
+  --pl-accent-2:#7c5cff;
+  --pl-cyan:#39e0ff;
+  --pl-shadow:0 22px 60px -30px rgba(0,0,0,.95);
+}
+html{scrollbar-color:rgba(255,255,255,.18) transparent}
+body::after{
+  content:"";
+  position:fixed;
+  inset:-25%;
+  z-index:0;
+  pointer-events:none;
+  background:
+    radial-gradient(ellipse 38% 30% at 14% 6%, rgba(124,92,255,.20), transparent 72%),
+    radial-gradient(ellipse 32% 28% at 86% 94%, rgba(57,224,255,.13), transparent 72%),
+    radial-gradient(ellipse 26% 22% at 72% 8%, rgba(255,45,85,.12), transparent 72%);
+  animation:pl-aurora 26s ease-in-out infinite alternate;
+}
+@keyframes pl-aurora{
+  from{transform:translate3d(-2%,-1%,0) scale(1)}
+  to{transform:translate3d(2%,1.5%,0) scale(1.1)}
+}
+.app{position:relative;z-index:1;isolation:isolate;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+html,body{overscroll-behavior-y:contain;-webkit-tap-highlight-color:transparent}
+button,input[type=range],.chip,.reagent,.act,.freq,.letter,.tabs button{touch-action:manipulation}
+
+/* Elevated glass surfaces with gradient hairline */
+.panel{
+  position:relative;
+  background:
+    linear-gradient(158deg, rgba(255,255,255,.07), rgba(255,255,255,.012) 46%),
+    rgba(15,15,23,.76);
+  border:1px solid rgba(255,255,255,.11);
+  box-shadow:var(--pl-shadow), inset 0 1px 0 rgba(255,255,255,.07);
+  -webkit-backdrop-filter:blur(16px) saturate(150%);
+  backdrop-filter:blur(16px) saturate(150%);
+}
+.panel::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  border-radius:inherit;
+  padding:1px;
+  pointer-events:none;
+  opacity:.75;
+  background:linear-gradient(135deg,rgba(255,255,255,.18),transparent 28%,transparent 72%,rgba(124,92,255,.20));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;
+  mask-composite:exclude;
+}
+
+/* Section headings with accent rail */
+.panel h2,.panel h1{position:relative;padding-left:12px;color:#f2f3f8;font-weight:700}
+.panel h2::before{
+  content:"";
+  position:absolute;
+  left:0;
+  top:50%;
+  transform:translateY(-50%);
+  width:3px;
+  height:13px;
+  border-radius:3px;
+  background:linear-gradient(180deg,var(--pl-accent),var(--pl-accent-2));
+  box-shadow:0 0 12px rgba(255,45,85,.55);
+}
+
+/* Tactile controls */
+.chip,.reagent,.act,.freq,.letter,.tabs button,.cell,.target{
+  transition:transform .2s cubic-bezier(.2,.9,.25,1.3),box-shadow .2s,border-color .2s,background .2s,opacity .2s;
+  cursor:pointer;
+}
+.chip:hover,.reagent:hover,.act:hover,.freq:hover,.letter:hover,.tabs button:hover{
+  transform:translateY(-2px);
+  box-shadow:0 12px 24px -12px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.16);
+}
+.chip:active,.reagent:active,.act:active,.freq:active,.letter:active,.tabs button:active{transform:scale(.94)}
+.act.primary,.chip.on,.reagent.on,.freq.on,.letter.on,.tabs button.active{
+  box-shadow:0 10px 26px -12px rgba(255,45,85,.9),0 0 0 1px rgba(255,255,255,.12),inset 0 1px 0 rgba(255,255,255,.25);
+}
+input[type=range]::-webkit-slider-thumb{
+  box-shadow:0 0 0 4px rgba(255,45,85,.15),0 0 16px rgba(255,45,85,.6)!important;
+}
+input[type=range]::-moz-range-thumb{
+  box-shadow:0 0 0 4px rgba(255,45,85,.15),0 0 16px rgba(255,45,85,.6)!important;
+}
+
+/* Numeric display glow */
+.big,.pi-value,.freq-big,.score b,.name{font-variant-numeric:tabular-nums;text-shadow:0 0 30px rgba(124,92,255,.38)}
+
+/* Accessible focus + refined scrollbar */
+:focus-visible{outline:2px solid var(--pl-cyan)!important;outline-offset:3px!important}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:99px}
+::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.30)}
+
+/* Entrance choreography */
+@keyframes pl-rise{from{opacity:0;transform:translateY(16px) scale(.99)}to{opacity:1;transform:none}}
+header,.tabs,.panel{animation:pl-rise .55s cubic-bezier(.2,.8,.2,1) both}
+.panel:nth-of-type(2){animation-delay:.07s}
+.panel:nth-of-type(3){animation-delay:.13s}
+
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+/* ===== END POLISH:LAYER ===== */
+
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="title"><span class="dot"></span><span>🐭 25号宇宙 · 元宇宙观察</span></div>
+    <div class="phase" id="phase">阶段：迁入</div>
+  </header>
+  <main>
+    <section class="stage">
+      <canvas id="world" aria-label="种群模拟画布"></canvas>
+      <div class="legend">
+        <div><i style="background:#5dade2"></i>♂ 雄鼠（活跃）</div>
+        <div><i style="background:#7f8c8d"></i>♂ 雄鼠（行为沉沦）</div>
+        <div><i style="background:#ff5b7c"></i>♀ 雌鼠（育幼）</div>
+        <div><i style="background:#e67e22"></i>♀ 雌鼠（育幼崩溃）</div>
+        <div><i style="background:#7fe5a0"></i>资源</div>
+      </div>
+    </section>
+    <aside class="side">
+      <section class="panel">
+        <h2>实时种群</h2>
+        <div class="big" id="population">0<small>只</small></div>
+        <div class="rows">
+          <div class="row"><span>♂ 雄性 / ♀ 雌性</span><span id="sexRatio">—</span></div>
+          <div class="row"><span>😵 行为沉沦（雄）</span><span id="sinkCount">0</span></div>
+          <div class="row"><span>🍼 育幼中（雌）</span><span id="nestingCount">0</span></div>
+          <div class="row"><span>累计出生</span><span id="births">0</span></div>
+          <div class="row"><span>累计死亡</span><span id="deaths">0</span></div>
+          <div class="row"><span>密度压力</span><span id="stress">0%</span></div>
+          <div class="row"><span>模拟时长</span><span id="clock">0</span></div>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>参数</h2>
+        <div id="controls"></div>
+        <div class="btns">
+          <button class="act primary" id="play">⏸ 暂停</button>
+          <button class="act" id="reset">↺ 重启</button>
+        </div>
+        <div class="btns" style="margin-top:6px">
+          <button class="act" id="fast" style="background:rgba(167,139,250,.16);border-color:rgba(167,139,250,.4);color:#c4b5fd">⚡ 快进至饱和</button>
+        </div>
+        <div class="note">Calhoun 的原始实验从 <b>4 雄 4 雌</b> 开始。高密度下：♂ 雄鼠退出竞争、聚在角落"行为沉沦"；♀ 雌鼠筑巢育幼行为崩溃、攻击性上升。正是这种性别分化的行为退化，让种群在食物充足的情况下依然崩溃。</div>
+      </section>
+      <section class="panel">
+        <h2>种群曲线</h2>
+        <canvas id="chart"></canvas>
+      </section>
+    </aside>
+  </main>
+</div>
+<script>
+(function(){
+  'use strict';
+  var canvas=document.getElementById('world'), ctx=canvas.getContext('2d');
+  var chart=document.getElementById('chart'), cctx=chart.getContext('2d');
+  var controlsEl=document.getElementById('controls');
+  var el={pop:document.getElementById('population'),births:document.getElementById('births'),
+    deaths:document.getElementById('deaths'),stress:document.getElementById('stress'),
+    clock:document.getElementById('clock'),phase:document.getElementById('phase'),
+    sexRatio:document.getElementById('sexRatio'),sink:document.getElementById('sinkCount'),
+    nesting:document.getElementById('nestingCount')};
+  var P={capacity:420, regen:0.018, initial:8, stress:0.7, speed:1};
+  var agents=[], resources=[], history=[], births=0, deaths=0, time=0;
+  var peakDensity=0, sinkLocked=false;
+  var SINK_CORNER={x:0,y:0};
+  var running=true, raf=0, W=0, H=0, dpr=1, last=0;
+  var playBtn=document.getElementById('play');
+
+  var defs={
+    capacity:{label:'空间容量',min:80,max:900,step:20,key:'capacity'},
+    initial:{label:'初始个体',min:2,max:60,step:1,key:'initial'},
+    regen:{label:'资源再生',min:0.004,max:0.05,step:0.002,key:'regen'},
+    stress:{label:'密度敏感度',min:0,max:1,step:0.05,key:'stress'},
+    speed:{label:'模拟速度',min:0.2,max:4,step:0.1,key:'speed'}
+  };
+
+  function buildControls(){
+    controlsEl.innerHTML='';
+    Object.keys(defs).forEach(function(k){
+      var d=defs[k], row=document.createElement('div'); row.className='ctrl';
+      var lab=document.createElement('label'), out=document.createElement('output');
+      out.textContent=P[d.key]; lab.appendChild(document.createTextNode(d.label)); lab.appendChild(out); row.appendChild(lab);
+      var inp=document.createElement('input'); inp.type='range'; inp.min=d.min; inp.max=d.max; inp.step=d.step; inp.value=P[d.key];
+      inp.oninput=function(){ P[d.key]=Number(inp.value); out.textContent=P[d.key]; };
+      row.appendChild(inp); controlsEl.appendChild(row);
+    });
+  }
+
+  function makeAgent(x,y,sex){
+    var s=sex||(Math.random()<0.5?'M':'F');
+    return {x:x,y:y,vx:(Math.random()-.5)*.4,vy:(Math.random()-.5)*.4,
+      sex:s, age:0,energy:60+Math.random()*40,
+      withdrawn:false,          // ♂ behavioural sink (Calhoun)
+      nesting:s==='F',          // ♀ nesting / pup-rearing
+      aggression:0};            // ♀ aggression rises with density
+  }
+
+  function reset(){
+    agents=[]; resources=[]; history=[]; births=0; deaths=0; time=0;
+    peakDensity=0; sinkLocked=false;
+    SINK_CORNER={x:W*0.12,y:H*0.84};
+    // Calhoun started with 4 males + 4 females. For any population size,
+    // keep a 1:1 sex ratio.
+    for(var i=0;i<P.initial;i++){
+      var sex=i%2===0?'M':'F';
+      agents.push(makeAgent(Math.random()*W,Math.random()*H,sex));
+    }
+    for(var j=0;j<Math.round(P.capacity*0.55);j++) resources.push({x:Math.random()*W,y:Math.random()*H});
+    ctx.fillStyle='#05050a'; ctx.fillRect(0,0,W,H);
+  }
+
+  function resize(){
+    var r=canvas.getBoundingClientRect();
+    dpr=Math.min(window.devicePixelRatio||1,2);
+    W=Math.max(1,Math.round(r.width)); H=Math.max(1,Math.round(r.height));
+    canvas.width=W*dpr; canvas.height=H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
+    var cr=chart.getBoundingClientRect();
+    chart.width=Math.max(1,Math.round(cr.width*dpr)); chart.height=Math.max(1,Math.round(cr.height*dpr));
+    cctx.setTransform(dpr,0,0,dpr,0,0);
+    reset();
+  }
+
+  function step(){
+    if(agents.length===0){
+      running=false;
+      if(playBtn) playBtn.textContent='⏹ 已灭绝';
+      return;
+    }
+    time+=0.05*P.speed;
+    var n=agents.length, density=n/Math.max(1,P.capacity);
+    if(density>peakDensity) peakDensity=density;
+    if(P.stress>0 && peakDensity>=0.58) sinkLocked=true;
+    var effectiveDensity=sinkLocked?Math.max(density,peakDensity*0.95):density;
+    var sinkPressure=Math.max(0,(effectiveDensity-0.30)/0.70)*P.stress;
+    var males=0,females=0,sinks=0,nesters=0,activeMales=0;
+    for(var q=0;q<agents.length;q++){
+      var a=agents[q];
+      if(a.sex==='M'){males++;if(a.withdrawn)sinks++;else activeMales++;}
+      else{females++;if(a.nesting)nesters++;}
+    }
+
+    // Resources regrow, capped by capacity.
+    var target=Math.round(P.capacity*0.55);
+    while(resources.length<target && Math.random()<P.regen*P.speed*8){
+      resources.push({x:Math.random()*W,y:Math.random()*H});
+    }
+
+    // Breeding needs BOTH an active (non-sunk) male and a nesting female.
+    // When either behaviour collapses, reproduction collapses with it —
+    // the core mechanism of Calhoun's "behavioural sink".
+    var maleFactor=Math.min(1,activeMales/Math.max(1,females*0.5));
+    var nestingFactor=nesters/Math.max(1,females);
+    var breedRate=0.05*P.speed*maleFactor*nestingFactor*Math.max(0.2,1-density*0.3);
+
+    var newAgents=[];
+    for(var i=0;i<agents.length;i++){
+      var a=agents[i];
+      a.age+=0.05*P.speed;
+
+      // --- sex-specific response to crowding ---
+      if(a.sex==='M'){
+        // Males compete for status/territory. Losers retreat permanently.
+        var competition=effectiveDensity*P.stress*(0.45+males/Math.max(1,n));
+        if(!a.withdrawn && Math.random()<competition*0.008*P.speed) a.withdrawn=true;
+      }else{
+        // Females abandon nest-building and turn aggressive when crowded.
+        var crowd=effectiveDensity*P.stress;
+        if(a.nesting && Math.random()<crowd*0.007*P.speed){
+          a.nesting=false;
+          a.aggression=Math.min(1,a.aggression+0.45);
+        }
+        if(!a.nesting && !sinkLocked) a.aggression=Math.max(0,a.aggression-0.0015*P.speed);
+      }
+
+      var speedFactor=a.withdrawn?0.12:1;
+      if(a.withdrawn){
+        // Sunk males drift to a corner and huddle — ignoring food & mates.
+        a.vx+=(SINK_CORNER.x-a.x)*0.0007;
+        a.vy+=(SINK_CORNER.y-a.y)*0.0007;
+      }else if(a.sex==='F' && a.nesting){
+        // Nesting females seek quieter edge zones for litters.
+        var edgeX=a.x<W/2?0:W, edgeY=a.y<H/2?0:H;
+        a.vx+=(edgeX-a.x)*0.00008; a.vy+=(edgeY-a.y)*0.00008;
+      }
+      a.vx+=(Math.random()-.5)*0.12*speedFactor;
+      a.vy+=(Math.random()-.5)*0.12*speedFactor;
+
+      if(!a.withdrawn){
+        var nearest=-1, best=1e9;
+        for(var r=0;r<resources.length;r++){
+          var dx=resources[r].x-a.x, dy=resources[r].y-a.y, d=dx*dx+dy*dy;
+          if(d<best){best=d;nearest=r;}
+        }
+        if(nearest>=0 && best<170*170){
+          var res=resources[nearest];
+          a.vx+=(res.x-a.x)*0.0009; a.vy+=(res.y-a.y)*0.0009;
+          if(best<36){ resources.splice(nearest,1); a.energy=Math.min(130,a.energy+42); }
+        }
+      }
+      a.vx*=0.94; a.vy*=0.94;
+      a.x+=a.vx*P.speed; a.y+=a.vy*P.speed;
+      if(a.x<2||a.x>W-2) a.vx*=-1;
+      if(a.y<2||a.y>H-2) a.vy*=-1;
+      a.x=Math.max(2,Math.min(W-2,a.x)); a.y=Math.max(2,Math.min(H-2,a.y));
+      a.energy-=0.05*P.speed;
+
+      // Reproduction: only a nesting female with enough energy and an
+      // available active male can produce a litter. Aggressive females
+      // that abandoned nesting stop breeding entirely.
+      var canBreed=a.sex==='F' && a.nesting && a.energy>72 && a.age>14
+        && agents.length+newAgents.length<P.capacity && density<0.88;
+      if(canBreed && Math.random()<breedRate){
+        a.energy-=26; births++;
+        // Litter survival drops as nesting collapses around the population.
+        if(Math.random() < 0.55+0.45*nestingFactor){
+          var pup=makeAgent(a.x+(Math.random()-.5)*8,a.y+(Math.random()-.5)*8);
+          if(sinkLocked && Math.random()<0.65+0.30*Math.min(1,sinkPressure)){
+            if(pup.sex==='M') pup.withdrawn=true;
+            else{ pup.nesting=false; pup.aggression=0.55; }
+          }
+          newAgents.push(pup);
+        }
+      }
+
+      // Mortality: sunk males and aggressive non-nesting females die sooner.
+      var dies=a.energy<=0 || a.age>360;
+      if(a.withdrawn && Math.random()<0.005*P.speed) dies=true;
+      if(a.sex==='F' && !a.nesting && a.aggression>0.4 && Math.random()<0.003*P.speed) dies=true;
+      if(dies) deaths++;
+      else newAgents.push(a);
+    }
+    agents=newAgents;
+    if(history.length===0 || time-history[history.length-1].t>1){
+      var hm=0,hf=0,hs=0,hn=0;
+      for(var z=0;z<agents.length;z++){
+        if(agents[z].sex==='M'){hm++;if(agents[z].withdrawn)hs++;}
+        else{hf++;if(agents[z].nesting)hn++;}
+      }
+      history.push({t:time,n:agents.length,m:hm,f:hf,s:hs,nest:hn});
+      if(history.length>400)history.shift();
+    }
+  }
+
+  function phaseLabel(){
+    var n=agents.length, cap=P.capacity, d=n/cap;
+    var sinks=0,nesters=0,females=0;
+    for(var i=0;i<agents.length;i++){
+      if(agents[i].sex==='M'&&agents[i].withdrawn)sinks++;
+      if(agents[i].sex==='F'){females++;if(agents[i].nesting)nesters++;}
+    }
+    var nestRate=nesters/Math.max(1,females);
+    if(n===0) return '阶段：灭绝（种群已消亡）';
+    if(!sinkLocked && time<20 && d<0.1) return '阶段：迁入（4♂ + 4♀）';
+    if(!sinkLocked && d<0.18) return '阶段：建立种群';
+    if(!sinkLocked && d<0.45 && births>deaths) return '阶段：指数增长';
+    if(!sinkLocked && d<0.7) return '阶段：趋于饱和';
+    if(sinks>Math.max(2,n*0.06)) return '阶段：♂ 行为沉沦蔓延';
+    if(nestRate<0.45 && females>3) return '阶段：♀ 育幼行为崩溃';
+    if(deaths<births*1.2) return '阶段：行为退缩';
+    if(n>cap*0.12) return '阶段：衰退';
+    return '阶段：崩溃 / 灭绝';
+  }
+
+  function draw(){
+    ctx.fillStyle='rgba(5,5,10,0.30)'; ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='rgba(127,229,160,0.28)';
+    for(var r=0;r<resources.length;r++){ ctx.fillRect(resources[r].x-1,resources[r].y-1,2,2); }
+    // Draw sunk males first (background huddle), then active agents on top.
+    for(var pass=0;pass<2;pass++){
+      for(var i=0;i<agents.length;i++){
+        var a=agents[i];
+        var isSunk=a.sex==='M'&&a.withdrawn;
+        if(pass===0&&!isSunk)continue;
+        if(pass===1&&isSunk)continue;
+        if(isSunk){
+          ctx.fillStyle='rgba(127,140,141,0.85)';
+          ctx.beginPath(); ctx.arc(a.x,a.y,1.8,0,6.284); ctx.fill();
+        }else if(a.sex==='M'){
+          ctx.fillStyle='rgba(93,173,226,0.9)';
+          ctx.beginPath(); ctx.arc(a.x,a.y,2.2,0,6.284); ctx.fill();
+        }else if(a.nesting){
+          // Nesting female: pink dot with a soft halo (litter).
+          ctx.fillStyle='rgba(255,91,124,0.16)';
+          ctx.beginPath(); ctx.arc(a.x,a.y,5.5,0,6.284); ctx.fill();
+          ctx.fillStyle='rgba(255,91,124,0.95)';
+          ctx.beginPath(); ctx.arc(a.x,a.y,2.4,0,6.284); ctx.fill();
+        }else{
+          ctx.fillStyle='rgba(230,126,34,0.9)';
+          ctx.beginPath(); ctx.arc(a.x,a.y,2.0,0,6.284); ctx.fill();
+        }
+      }
+    }
+    if(agents.length===0 && deaths>0){
+      ctx.save();
+      ctx.fillStyle='rgba(8,8,14,0.72)';
+      ctx.fillRect(W/2-145,H/2-38,290,76);
+      ctx.strokeStyle='rgba(255,36,66,0.45)';
+      ctx.lineWidth=1;
+      ctx.strokeRect(W/2-145,H/2-38,290,76);
+      ctx.textAlign='center';
+      ctx.fillStyle='#ff5b7c';
+      ctx.font='700 14px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif';
+      ctx.fillText('25号宇宙已终结 · 老鼠家族灭绝',W/2,H/2-6);
+      ctx.fillStyle='rgba(231,231,234,0.75)';
+      ctx.font='11px ui-monospace,Menlo,monospace';
+      ctx.fillText('累计出生 '+births+' · 累计死亡 '+deaths+' · '+time.toFixed(1)+' 周期',W/2,H/2+18);
+      ctx.restore();
+    }
+  }
+
+  function drawChart(){
+    var w=chart.clientWidth,h=chart.clientHeight;
+    cctx.clearRect(0,0,w,h);
+    if(history.length<2)return;
+    var maxN=Math.max(P.capacity*0.9,...history.map(function(p){return p.n;}));
+    var series=[
+      {key:'n',color:'rgba(255,255,255,.9)',width:1.8},
+      {key:'m',color:'rgba(93,173,226,.95)',width:1.4},
+      {key:'f',color:'rgba(255,91,124,.95)',width:1.4}
+    ];
+    series.forEach(function(s){
+      cctx.strokeStyle=s.color; cctx.lineWidth=s.width; cctx.beginPath();
+      history.forEach(function(p,i){
+        var x=i/(history.length-1)*(w-4)+2;
+        var y=h-4-((p[s.key]||0)/maxN)*(h-10);
+        if(i===0)cctx.moveTo(x,y);else cctx.lineTo(x,y);
+      });
+      cctx.stroke();
+    });
+    cctx.fillStyle='rgba(255,255,255,.45)';cctx.font='9px ui-monospace,monospace';
+    cctx.fillText('─ 总数',4,12);
+    cctx.fillStyle='rgba(93,173,226,.9)';cctx.fillText('─ ♂',48,12);
+    cctx.fillStyle='rgba(255,91,124,.9)';cctx.fillText('─ ♀',78,12);
+  }
+
+  function updateUi(){
+    var males=0,females=0,sinks=0,nesters=0;
+    for(var i=0;i<agents.length;i++){
+      if(agents[i].sex==='M'){males++;if(agents[i].withdrawn)sinks++;}
+      else{females++;if(agents[i].nesting)nesters++;}
+    }
+    el.pop.innerHTML=agents.length+'<small>只</small>';
+    el.sexRatio.textContent=males+' / '+females;
+    el.sink.textContent=sinks+' 只';
+    el.nesting.textContent=nesters+' 只';
+    el.births.textContent=births; el.deaths.textContent=deaths;
+    el.stress.textContent=Math.round(agents.length/Math.max(1,P.capacity)*100)+'%';
+    el.clock.textContent=time.toFixed(1)+' 周期';
+    el.phase.textContent=phaseLabel();
+  }
+
+  function loop(now){
+    raf=requestAnimationFrame(loop);
+    if(!running)return;
+    if(!last)last=now;
+    if(now-last<40)return;
+    last=now;
+    step(); draw(); drawChart(); updateUi();
+  }
+
+  playBtn.onclick=function(){
+    if(agents.length===0){ reset(); running=true; this.textContent='⏸ 暂停'; last=0; updateUi(); return; }
+    running=!running; this.textContent=running?'⏸ 暂停':'▶ 继续'; last=0;
+  };
+  document.getElementById('reset').onclick=function(){ reset(); running=true; playBtn.textContent='⏸ 暂停'; last=0; updateUi(); };
+  // Jump to the crowded phase so the sex-specific collapse is observable
+  // without waiting through a long growth curve.
+  document.getElementById('fast').onclick=function(){
+    var target=Math.round(P.capacity*0.78);
+    var need=Math.max(0,target-agents.length);
+    for(var i=0;i<need;i++){
+      var sex=i%2===0?'M':'F';
+      var a=makeAgent(Math.random()*W,Math.random()*H,sex);
+      a.age=Math.random()*90;
+      if(sex==='M'&&Math.random()<0.38) a.withdrawn=true;
+      if(sex==='F'&&Math.random()<0.5){ a.nesting=false; a.aggression=0.5+Math.random()*0.4; }
+      agents.push(a);
+    }
+    time=Math.max(time,45);
+    peakDensity=Math.max(peakDensity,0.78);
+    if(P.stress>0) sinkLocked=true;
+    updateUi();
+  };
+  window.addEventListener('resize',resize);
+  buildControls(); resize(); updateUi(); loop();
+})();
+</script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<!-- POLISH:JS:START -->
+<script>
+(function(){
+  'use strict';
+  if(window.__polishReady)return;
+  window.__polishReady=true;
+  var st=document.createElement('style');
+  st.textContent='@keyframes pl-ripple{to{transform:scale(1);opacity:0}}';
+  document.head.appendChild(st);
+  document.addEventListener('pointerdown',function(e){
+    var t=e.target&&e.target.closest?e.target.closest('.act.primary,.chip,.reagent,.tabs button'):null;
+    if(!t)return;
+    var rect=t.getBoundingClientRect();
+    var size=Math.max(rect.width,rect.height)*2.4;
+    var r=document.createElement('span');
+    r.style.cssText='position:absolute;border-radius:50%;pointer-events:none;background:rgba(255,255,255,.30);transform:scale(0);animation:pl-ripple .55s ease-out forwards;z-index:0';
+    r.style.width=size+'px';r.style.height=size+'px';
+    r.style.left=(e.clientX-rect.left-size/2)+'px';
+    r.style.top=(e.clientY-rect.top-size/2)+'px';
+    if(getComputedStyle(t).position==='static')t.style.position='relative';
+    var prev=t.style.overflow;
+    t.style.overflow='hidden';
+    t.appendChild(r);
+    setTimeout(function(){if(r.parentNode)r.parentNode.removeChild(r);t.style.overflow=prev;},620);
+  });
+})();
+</script>
+<!-- POLISH:JS:END -->
+
+</body>
+</html>
