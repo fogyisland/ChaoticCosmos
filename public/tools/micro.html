@@ -18,8 +18,12 @@
   @keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 10px var(--red)}50%{opacity:.35;box-shadow:0 0 3px var(--red)}}
   main{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:8px}
   .panel{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:13px;overflow-y:auto}
-  .stage{position:relative;display:flex;align-items:center;justify-content:center}
-  #cv{max-width:100%;border-radius:10px}
+  .stage{position:relative;display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden}
+  #cv{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:ns-resize}
+  .hud-top{position:absolute;left:12px;top:10px;display:flex;gap:8px;align-items:center;pointer-events:none;z-index:2}
+  .hud-pill{font:600 11px ui-monospace,Menlo,monospace;color:rgba(255,255,255,.85);background:rgba(8,8,16,.72);
+    border:1px solid var(--border);border-radius:99px;padding:5px 11px;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+  .hud-bottom{position:absolute;left:12px;right:12px;bottom:10px;display:flex;justify-content:space-between;align-items:center;pointer-events:none;z-index:2;font-size:10px;color:var(--muted)}
   .panel h2{margin:0 0 9px;font-size:10px;letter-spacing:.12em;color:var(--muted);font-weight:600}
   .scale-display{font:700 13px/1.5 ui-monospace,Menlo,monospace;color:var(--amber);margin-bottom:6px}
   .name{font:700 26px/1.2 ui-monospace,Menlo,monospace;color:#fff}
@@ -217,20 +221,36 @@ header,.tabs,.panel{animation:pl-rise .55s cubic-bezier(.2,.8,.2,1) both}
 </head>
 <body>
 <div class="app">
-  <header><div class="title"><span class="dot"></span><span>🔬 从夸克到宇宙 · 尺度探索器</span></div></header>
+  <header>
+    <div class="title"><span class="dot"></span><span>🔬 从夸克到宇宙 · 45 个数量级连续缩放</span></div>
+  </header>
   <main>
-    <section class="panel stage"><canvas id="cv" width="520" height="400"></canvas></section>
+    <section class="panel stage">
+      <canvas id="cv"></canvas>
+      <div class="hud-top">
+        <div class="hud-pill" id="hudScale">10⁻¹⁵ m</div>
+        <div class="hud-pill" id="hudName" style="color:var(--amber)">质子</div>
+      </div>
+      <div class="hud-bottom">
+        <span>提示：在画布上滚动鼠标滚轮可连续缩放穿越</span>
+        <span id="hudRatio">10¹ m / 格</span>
+      </div>
+    </section>
     <aside class="panel">
       <h2>当前尺度</h2>
       <div class="scale-display" id="size"></div>
       <div class="name" id="name"></div>
       <div class="desc" id="desc"></div>
       <div class="rows" id="rows"></div>
-      <div class="ctrl"><label>尺度（对数，米）<output id="outExp">0</output></label>
-        <input type="range" id="exp" min="-18" max="27" step="0.1" value="-15">
+      <div class="ctrl"><label>对数尺度 (10^x 米)<output id="outExp">0</output></label>
+        <input type="range" id="exp" min="-18" max="24.5" step="0.05" value="-15">
         <div class="ticks"><span>夸克</span><span>细胞</span><span>人</span><span>地球</span><span>宇宙</span></div></div>
+      <div class="btns" style="margin-top:10px">
+        <button class="act on" id="tourBtn">▶ 自动穿越</button>
+        <button class="act" id="dirBtn">方向：微观→宇宙</button>
+      </div>
       <div class="btns" id="shortcuts"></div>
-      <div class="note">每滑一格，尺度扩大约 10^(0.1) ≈ 1.26 倍。拖动滑杆感受 45 个数量级的跨度。</div>
+      <div class="note">每增加 1.0，实际尺度放大 10 倍；从夸克到可观测宇宙共跨越 42+ 个数量级。</div>
     </aside>
   </main>
 </div>
@@ -241,7 +261,406 @@ header,.tabs,.panel{animation:pl-rise .55s cubic-bezier(.2,.8,.2,1) both}
   var el={exp:document.getElementById('exp'),out:document.getElementById('outExp'),
     size:document.getElementById('size'),name:document.getElementById('name'),
     desc:document.getElementById('desc'),rows:document.getElementById('rows'),
-    shortcuts:document.getElementById('shortcuts')};
+    shortcuts:document.getElementById('shortcuts'),
+    hudScale:document.getElementById('hudScale'),hudName:document.getElementById('hudName'),
+    tourBtn:document.getElementById('tourBtn'),dirBtn:document.getElementById('dirBtn')};
+  var W=520,H=400,dpr=1,touring=false,tourDir=1,lastTs=0,curExp=-15;
+
+  function fmtSize(exp){
+    var v=Math.pow(10,exp);
+    if(exp<-12)return v.toExponential(2)+' m';
+    if(exp<-9)return (v*1e12).toFixed(1)+' pm';
+    if(exp<-6)return (v*1e9).toFixed(1)+' nm';
+    if(exp<-3)return (v*1e6).toFixed(1)+' μm';
+    if(exp<-2)return (v*1e3).toFixed(1)+' mm';
+    if(exp<0)return (v*1e2).toFixed(1)+' cm';
+    if(exp<3)return v.toFixed(2)+' m';
+    if(exp<6)return (v/1e3).toFixed(2)+' km';
+    if(exp<10)return (v/1e7).toFixed(2)+' 万km';
+    if(exp<15)return (v/1.496e11).toFixed(2)+' AU';
+    return (v/9.46e15).toFixed(2)+' 光年';
+  }
+
+  function resize(){
+    var r=canvas.getBoundingClientRect();
+    dpr=Math.min(window.devicePixelRatio||1,2);
+    W=Math.max(1,Math.round(r.width));H=Math.max(1,Math.round(r.height));
+    canvas.width=W*dpr;canvas.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+  }
+
+  function sphere(x,y,r,cLight,cDark){
+    var g=ctx.createRadialGradient(x-r*0.32,y-r*0.32,r*0.08,x,y,r);
+    g.addColorStop(0,'#ffffff');g.addColorStop(0.28,cLight);g.addColorStop(1,cDark);
+    ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,6.284);ctx.fill();
+  }
+
+  function drawMilestone(s,R,alpha){
+    ctx.save();
+    ctx.globalAlpha=alpha;
+    var e=s.e, now=performance.now();
+    if(e===-18){
+      // Quarks: quantum probability haze + 3D color-charged quarks + oscillating gluon flux tubes
+      var qh=ctx.createRadialGradient(0,0,0,0,0,R*0.95);
+      qh.addColorStop(0,'rgba(124,92,255,0.28)');qh.addColorStop(1,'rgba(124,92,255,0)');
+      ctx.fillStyle=qh;ctx.beginPath();ctx.arc(0,0,R*0.95,0,6.284);ctx.fill();
+      var qCols=[['#ff6b8b','#991b1b'],['#60a5fa','#1e3a8a'],['#4ade80','#14532d']];
+      var qPts=[];
+      for(var i=0;i<3;i++){
+        var a=i*2.094+now*0.0018;
+        qPts.push({x:Math.cos(a)*R*0.44,y:Math.sin(a)*R*0.44});
+      }
+      // Gluon flux triangle
+      ctx.strokeStyle='rgba(255,214,107,0.65)';ctx.lineWidth=Math.max(1,R*0.035);
+      for(var i2=0;i2<3;i2++){
+        var p1=qPts[i2],p2=qPts[(i2+1)%3];
+        ctx.beginPath();
+        for(var st=0;st<=16;st++){
+          var t=st/16, mx=p1.x+(p2.x-p1.x)*t, my=p1.y+(p2.y-p1.y)*t;
+          var wob=Math.sin(t*Math.PI*4+now*0.01)*R*0.05;
+          if(st===0)ctx.moveTo(mx,my);else ctx.lineTo(mx+wob,my-wob);
+        }
+        ctx.stroke();
+      }
+      for(var i3=0;i3<3;i3++) sphere(qPts[i3].x,qPts[i3].y,R*0.18,qCols[i3][0],qCols[i3][1]);
+    }else if(e===-15){
+      // Proton: glowing strong-force pion cloud + 3D packed nucleons
+      var pg=ctx.createRadialGradient(0,0,R*0.15,0,0,R);
+      pg.addColorStop(0,'rgba(255,91,124,0.55)');pg.addColorStop(0.55,'rgba(93,173,226,0.22)');pg.addColorStop(1,'rgba(0,0,0,0)');
+      ctx.fillStyle=pg;ctx.beginPath();ctx.arc(0,0,R,0,6.284);ctx.fill();
+      var nucs=[[0,0,0],[0.34,0.08,1],[-0.32,0.16,0],[0.1,-0.34,1],[-0.18,-0.3,0],[0.22,0.34,0],[-0.28,0.32,1]];
+      nucs.forEach(function(n){
+        sphere(n[0]*R,n[1]*R,R*0.23,n[2]?'#ff7597':'#60a5fa',n[2]?'#881337':'#1e3a8a');
+      });
+    }else if(e===-12){
+      // Atom: translucent s/p orbital probability cloud + 3D tilted electron rings + glowing nucleus
+      var ag=ctx.createRadialGradient(0,0,R*0.05,0,0,R*0.92);
+      ag.addColorStop(0,'rgba(57,224,255,0.35)');ag.addColorStop(0.5,'rgba(93,173,226,0.12)');ag.addColorStop(1,'rgba(93,173,226,0)');
+      ctx.fillStyle=ag;ctx.beginPath();ctx.arc(0,0,R*0.92,0,6.284);ctx.fill();
+      for(var o=0;o<3;o++){
+        ctx.save();ctx.rotate(o*Math.PI/3+now*0.0004*(o+1));
+        ctx.strokeStyle='rgba(125,211,252,0.65)';ctx.lineWidth=Math.max(1,R*0.02);
+        ctx.beginPath();ctx.ellipse(0,0,R*0.88,R*0.30,0,0,6.284);ctx.stroke();
+        var ea=now*0.002*(o+1);
+        sphere(Math.cos(ea)*R*0.88,Math.sin(ea)*R*0.30,R*0.06,'#39e0ff','#0369a1');
+        ctx.restore();
+      }
+      sphere(0,0,R*0.13,'#fde047','#b45309');
+    }else if(e===-9){
+      // 3D DNA double helix with depth-sorted backbone spheres & colored base pairs
+      var rungs=[];
+      for(var y=-R*0.82;y<=R*0.82;y+=R*0.14){
+        var ang=y/R*4.2+now*0.0018;
+        rungs.push({y:y,dx:Math.sin(ang)*R*0.38,z:Math.cos(ang)});
+      }
+      rungs.forEach(function(rg,idx){
+        ctx.strokeStyle=idx%2?'rgba(127,229,160,0.6)':'rgba(255,214,107,0.6)';
+        ctx.lineWidth=Math.max(1,R*0.028);
+        ctx.beginPath();ctx.moveTo(-rg.dx,rg.y);ctx.lineTo(rg.dx,rg.y);ctx.stroke();
+        var rA=R*(0.065+rg.z*0.018), rB=R*(0.065-rg.z*0.018);
+        if(rg.z>=0){
+          sphere(rg.dx,rg.y,rB,'#60a5fa','#1e3a8a');
+          sphere(-rg.dx,rg.y,rA,'#ff6b8b','#9f1239');
+        }else{
+          sphere(-rg.dx,rg.y,rA,'#ff6b8b','#9f1239');
+          sphere(rg.dx,rg.y,rB,'#60a5fa','#1e3a8a');
+        }
+      });
+    }else if(e===-6){
+      // Eukaryotic cell: lipid bilayer + cytoplasm gradient + 3D nucleus + cristae mitochondria
+      var cg=ctx.createRadialGradient(-R*0.15,-R*0.1,R*0.1,0,0,R*0.88);
+      cg.addColorStop(0,'rgba(127,229,160,0.28)');cg.addColorStop(1,'rgba(16,185,129,0.08)');
+      ctx.fillStyle=cg;ctx.beginPath();ctx.ellipse(0,0,R*0.88,R*0.66,0.18,0,6.284);ctx.fill();
+      ctx.strokeStyle='#6ee7b7';ctx.lineWidth=Math.max(1.5,R*0.035);ctx.stroke();
+      ctx.strokeStyle='rgba(110,231,183,0.4)';ctx.lineWidth=Math.max(1,R*0.015);
+      ctx.beginPath();ctx.ellipse(0,0,R*0.83,R*0.61,0.18,0,6.284);ctx.stroke();
+      // Nucleus + nucleolus
+      sphere(-R*0.12,-R*0.04,R*0.26,'#c4b5fd','#4c1d95');
+      sphere(-R*0.16,-R*0.08,R*0.09,'#f472b6','#831843');
+      // Mitochondria
+      [[-0.45,0.22,0.5],[0.42,0.16,-0.4],[0.30,-0.28,0.8]].forEach(function(mt){
+        ctx.save();ctx.translate(mt[0]*R,mt[1]*R);ctx.rotate(mt[2]);
+        ctx.fillStyle='rgba(251,191,36,0.75)';ctx.beginPath();ctx.ellipse(0,0,R*0.15,R*0.075,0,0,6.284);ctx.fill();
+        ctx.strokeStyle='#92400e';ctx.lineWidth=Math.max(1,R*0.015);
+        ctx.beginPath();ctx.moveTo(-R*0.10,0);ctx.lineTo(-R*0.04,R*0.03);ctx.lineTo(R*0.04,-R*0.03);ctx.lineTo(R*0.10,0);ctx.stroke();
+        ctx.restore();
+      });
+    }else if(e===-3){
+      // Realistic Ant anatomy: head + mandibles + thorax + segmented abdomen + 6 jointed legs
+      ctx.strokeStyle='#d97706';ctx.lineWidth=Math.max(1.2,R*0.035);ctx.lineCap='round';
+      // 6 jointed legs
+      [-0.12,0.02,0.16].forEach(function(lx,idx){
+        var spread=(idx-1)*0.28;
+        ctx.beginPath();ctx.moveTo(lx*R,0);ctx.lineTo((lx+spread)*R,-R*0.32);ctx.lineTo((lx+spread*1.4)*R,-R*0.58);ctx.stroke();
+        ctx.beginPath();ctx.moveTo(lx*R,0);ctx.lineTo((lx+spread)*R,R*0.32);ctx.lineTo((lx+spread*1.4)*R,R*0.58);ctx.stroke();
+      });
+      // Antennae
+      ctx.beginPath();ctx.moveTo(-R*0.52,-R*0.05);ctx.lineTo(-R*0.72,-R*0.22);ctx.lineTo(-R*0.84,-R*0.16);ctx.stroke();
+      ctx.beginPath();ctx.moveTo(-R*0.52,R*0.05);ctx.lineTo(-R*0.72,R*0.22);ctx.lineTo(-R*0.84,R*0.16);ctx.stroke();
+      // Gaster (abdomen), Thorax, Head
+      sphere(R*0.42,0,R*0.26,'#b45309','#451a03');
+      sphere(0,0,R*0.16,'#d97706','#78350f');
+      sphere(-R*0.40,0,R*0.17,'#b45309','#451a03');
+    }else if(e===0){
+      // Anatomically proportioned 3D-shaded human figure + floor shadow + Vitruvian height caliper
+      var fsh=ctx.createRadialGradient(0,R*0.76,R*0.04,0,R*0.76,R*0.38);
+      fsh.addColorStop(0,'rgba(56,189,248,0.28)');fsh.addColorStop(1,'rgba(0,0,0,0)');
+      ctx.fillStyle=fsh;ctx.beginPath();ctx.ellipse(0,R*0.76,R*0.36,R*0.07,0,0,6.284);ctx.fill();
+
+      var hg=ctx.createLinearGradient(-R*0.28,-R*0.7,R*0.28,R*0.75);
+      hg.addColorStop(0,'#e0f2fe');hg.addColorStop(0.45,'#38bdf8');hg.addColorStop(1,'#0c4a6e');
+      ctx.fillStyle=hg;
+
+      // Head + jawline + neck
+      ctx.beginPath();ctx.ellipse(0,-R*0.64,R*0.095,R*0.115,0,0,6.284);ctx.fill();
+      ctx.beginPath();ctx.roundRect?ctx.roundRect(-R*0.042,-R*0.54,R*0.084,R*0.09,R*0.02):ctx.fillRect(-R*0.042,-R*0.54,R*0.084,R*0.09);ctx.fill();
+
+      // Smooth contoured torso, arms, hands, thighs, calves & feet
+      ctx.beginPath();
+      ctx.moveTo(-R*0.04,-R*0.47);
+      ctx.quadraticCurveTo(-R*0.19,-R*0.45,-R*0.23,-R*0.38);
+      ctx.quadraticCurveTo(-R*0.28,-R*0.18,-R*0.31,R*0.04);
+      ctx.quadraticCurveTo(-R*0.31,R*0.12,-R*0.26,R*0.12);
+      ctx.quadraticCurveTo(-R*0.23,-R*0.05,-R*0.18,-R*0.28);
+      ctx.quadraticCurveTo(-R*0.14,-R*0.10,-R*0.14,R*0.08);
+      ctx.quadraticCurveTo(-R*0.17,R*0.34,-R*0.14,R*0.72);
+      ctx.lineTo(-R*0.17,R*0.76);ctx.lineTo(-R*0.05,R*0.76);
+      ctx.quadraticCurveTo(-R*0.04,R*0.38,0,R*0.16);
+      ctx.quadraticCurveTo(R*0.04,R*0.38,R*0.05,R*0.76);
+      ctx.lineTo(R*0.17,R*0.76);ctx.lineTo(R*0.14,R*0.72);
+      ctx.quadraticCurveTo(R*0.17,R*0.34,R*0.14,R*0.08);
+      ctx.quadraticCurveTo(R*0.14,-R*0.10,R*0.18,-R*0.28);
+      ctx.quadraticCurveTo(R*0.23,-R*0.05,R*0.26,R*0.12);
+      ctx.quadraticCurveTo(R*0.31,R*0.12,R*0.31,R*0.04);
+      ctx.quadraticCurveTo(R*0.28,-R*0.18,R*0.23,-R*0.38);
+      ctx.quadraticCurveTo(R*0.19,-R*0.45,R*0.04,-R*0.47);
+      ctx.closePath();ctx.fill();
+
+      ctx.strokeStyle='rgba(224,242,254,0.45)';ctx.lineWidth=Math.max(1,R*0.012);ctx.stroke();
+      ctx.strokeStyle='rgba(255,214,107,0.6)';ctx.lineWidth=1;
+      ctx.beginPath();ctx.moveTo(R*0.44,-R*0.755);ctx.lineTo(R*0.44,R*0.76);
+      ctx.moveTo(R*0.38,-R*0.755);ctx.lineTo(R*0.50,-R*0.755);
+      ctx.moveTo(R*0.38,R*0.76);ctx.lineTo(R*0.50,R*0.76);ctx.stroke();
+      if(R>45){
+        ctx.fillStyle='rgba(255,214,107,0.85)';ctx.font='600 10px ui-monospace,monospace';
+        ctx.fillText('1.70 m',R*0.52,0);
+      }
+    }else if(e===3){
+      // Layered atmospheric mountain peaks + snow cap + valley mist
+      ctx.fillStyle='rgba(30,58,138,0.45)';
+      ctx.beginPath();ctx.moveTo(-R,R*0.55);ctx.lineTo(-R*0.45,-R*0.35);ctx.lineTo(R*0.05,R*0.15);ctx.lineTo(R*0.55,-R*0.28);ctx.lineTo(R,R*0.55);ctx.closePath();ctx.fill();
+      var mg=ctx.createLinearGradient(0,-R*0.65,0,R*0.55);
+      mg.addColorStop(0,'#f8fafc');mg.addColorStop(0.28,'#94a3b8');mg.addColorStop(1,'#1e293b');
+      ctx.fillStyle=mg;
+      ctx.beginPath();ctx.moveTo(-R*0.88,R*0.55);ctx.lineTo(-R*0.12,-R*0.65);ctx.lineTo(R*0.25,R*0.05);ctx.lineTo(R*0.52,-R*0.22);ctx.lineTo(R*0.92,R*0.55);ctx.closePath();ctx.fill();
+    }else if(e===6){
+      // Night-view city skyline with lit skyscraper windows & warm urban glow
+      var ug=ctx.createRadialGradient(0,R*0.4,R*0.1,0,R*0.4,R);
+      ug.addColorStop(0,'rgba(251,191,36,0.28)');ug.addColorStop(1,'rgba(0,0,0,0)');
+      ctx.fillStyle=ug;ctx.fillRect(-R,-R*0.5,R*2,R*1.2);
+      for(var b=-5;b<=5;b++){
+        var bh=R*(0.24+((Math.abs(b*37+11))%6)*0.12), bx=b*R*0.15-R*0.06, by=R*0.5-bh;
+        ctx.fillStyle='#1e293b';ctx.fillRect(bx,by,R*0.12,bh);
+        ctx.fillStyle='rgba(253,224,71,0.65)';
+        for(var wy=by+R*0.04;wy<R*0.46;wy+=R*0.06){
+          if(((b*13+Math.round(wy))%3)!==0) ctx.fillRect(bx+R*0.02,wy,R*0.03,R*0.025);
+          if(((b*7+Math.round(wy))%2)===0) ctx.fillRect(bx+R*0.07,wy,R*0.03,R*0.025);
+        }
+      }
+    }else if(e===9){
+      // Photorealistic Earth: ocean shading + continents + swirling clouds + Rayleigh atmosphere + terminator
+      var atmo=ctx.createRadialGradient(0,0,R*0.72,0,0,R*0.94);
+      atmo.addColorStop(0,'rgba(56,189,248,0.45)');atmo.addColorStop(1,'rgba(56,189,248,0)');
+      ctx.fillStyle=atmo;ctx.beginPath();ctx.arc(0,0,R*0.94,0,6.284);ctx.fill();
+      ctx.save();ctx.beginPath();ctx.arc(0,0,R*0.78,0,6.284);ctx.clip();
+      var eg=ctx.createRadialGradient(-R*0.28,-R*0.28,R*0.06,0,0,R*0.82);
+      eg.addColorStop(0,'#38bdf8');eg.addColorStop(0.55,'#1d4ed8');eg.addColorStop(1,'#09142c');
+      ctx.fillStyle=eg;ctx.fillRect(-R,-R,R*2,R*2);
+      // Continents
+      ctx.fillStyle='rgba(74,222,128,0.62)';
+      [[-0.24,-0.12,0.28,0.18,0.4],[0.20,0.16,0.24,0.16,-0.3],[0.08,-0.34,0.18,0.10,0.2],[-0.35,0.28,0.15,0.12,-0.5]].forEach(function(c){
+        ctx.beginPath();ctx.ellipse(c[0]*R,c[1]*R,c[2]*R,c[3]*R,c[4],0,6.284);ctx.fill();
+      });
+      // Cloud swirls
+      ctx.fillStyle='rgba(255,255,255,0.28)';
+      ctx.beginPath();ctx.ellipse(-R*0.1,-R*0.24,R*0.45,R*0.06,-0.2,0,6.284);ctx.fill();
+      ctx.beginPath();ctx.ellipse(R*0.15,R*0.26,R*0.38,R*0.05,0.3,0,6.284);ctx.fill();
+      // Terminator shadow
+      var sh=ctx.createLinearGradient(-R*0.2,-R*0.2,R*0.75,R*0.65);
+      sh.addColorStop(0,'rgba(0,0,0,0)');sh.addColorStop(0.65,'rgba(2,6,23,0.35)');sh.addColorStop(1,'rgba(2,6,23,0.88)');
+      ctx.fillStyle=sh;ctx.fillRect(-R,-R,R*2,R*2);
+      ctx.restore();
+    }else if(e===12){
+      // Solar system: solar corona + 6 planets + Saturn rings
+      var sc=ctx.createRadialGradient(0,0,R*0.02,0,0,R*0.24);
+      sc.addColorStop(0,'#fffbeb');sc.addColorStop(0.35,'#fbbf24');sc.addColorStop(1,'rgba(251,191,36,0)');
+      ctx.fillStyle=sc;ctx.beginPath();ctx.arc(0,0,R*0.24,0,6.284);ctx.fill();
+      var pls=[
+        {r:0.18,sz:0.025,c1:'#cbd5e1',c2:'#475569'},
+        {r:0.28,sz:0.035,c1:'#fde68a',c2:'#b45309'},
+        {r:0.40,sz:0.038,c1:'#60a5fa',c2:'#1e3a8a'},
+        {r:0.53,sz:0.030,c1:'#f87171',c2:'#7f1d1d'},
+        {r:0.72,sz:0.065,c1:'#fed7aa',c2:'#9a3412'},
+        {r:0.90,sz:0.052,c1:'#fef08a',c2:'#854d0e',ring:true}
+      ];
+      pls.forEach(function(pl,idx){
+        var rr=R*pl.r, pa=idx*1.4+now*0.0004/(idx*0.4+0.5);
+        ctx.strokeStyle='rgba(255,255,255,0.18)';ctx.lineWidth=Math.max(0.8,R*0.008);
+        ctx.beginPath();ctx.arc(0,0,rr,0,6.284);ctx.stroke();
+        var px=Math.cos(pa)*rr, py=Math.sin(pa)*rr;
+        if(pl.ring){
+          ctx.strokeStyle='rgba(254,240,138,0.55)';ctx.lineWidth=Math.max(1,R*0.015);
+          ctx.beginPath();ctx.ellipse(px,py,R*pl.sz*2.1,R*pl.sz*0.6,0.4,0,6.284);ctx.stroke();
+        }
+        sphere(px,py,R*pl.sz,pl.c1,pl.c2);
+      });
+    }else if(e===15){
+      // Interstellar neighborhood: Sun + Proxima Centauri + background stars
+      for(var st=0;st<18;st++){
+        var sx=Math.sin(st*43.1)*R*0.85, sy=Math.cos(st*29.7)*R*0.85;
+        ctx.fillStyle='rgba(200,225,255,0.45)';ctx.beginPath();ctx.arc(sx,sy,R*0.015,0,6.284);ctx.fill();
+      }
+      sphere(-R*0.24,R*0.05,R*0.065,'#fef08a','#b45309');
+      sphere(R*0.42,-R*0.18,R*0.055,'#fda4af','#be123c');
+      ctx.strokeStyle='rgba(174,240,255,0.45)';ctx.setLineDash([4,4]);ctx.lineWidth=1;
+      ctx.beginPath();ctx.moveTo(-R*0.24,R*0.05);ctx.lineTo(R*0.42,-R*0.18);ctx.stroke();ctx.setLineDash([]);
+    }else if(e===18){
+      // Photorealistic tilted barred spiral galaxy (Milky Way) with 4 arms, H-II nebulae & 380+ stars
+      ctx.save();
+      ctx.rotate(-0.22);
+      ctx.scale(1,0.56);
+      var gg=ctx.createRadialGradient(0,0,0,0,0,R*0.98);
+      gg.addColorStop(0,'rgba(255,244,210,0.95)');
+      gg.addColorStop(0.18,'rgba(255,208,130,0.55)');
+      gg.addColorStop(0.45,'rgba(124,148,245,0.24)');
+      gg.addColorStop(0.78,'rgba(90,72,185,0.08)');
+      gg.addColorStop(1,'rgba(0,0,0,0)');
+      ctx.fillStyle=gg;ctx.beginPath();ctx.arc(0,0,R*0.98,0,6.284);ctx.fill();
+
+      var spin=now*0.00008;
+      for(var arm=0;arm<4;arm++){
+        var baseAng=arm*(Math.PI/2)+spin;
+        for(var k=1;k<=95;k++){
+          var frac=k/95;
+          var rad=R*(0.08+frac*0.86);
+          var spread=(Math.sin(k*12.7+arm*3.1)*0.18)*(0.3+frac);
+          var th=baseAng+frac*3.4+spread;
+          var px=Math.cos(th)*rad, py=Math.sin(th)*rad;
+          if(k%9===0){
+            var hg2=ctx.createRadialGradient(px,py,0,px,py,R*0.06);
+            hg2.addColorStop(0,'rgba(255,115,175,0.55)');hg2.addColorStop(1,'rgba(255,115,175,0)');
+            ctx.fillStyle=hg2;ctx.beginPath();ctx.arc(px,py,R*0.06,0,6.284);ctx.fill();
+          }
+          ctx.fillStyle=(k%3===0)?'rgba(255,235,195,0.85)':'rgba(175,212,255,0.8)';
+          var starR=R*(0.006+(1-frac)*0.012);
+          ctx.beginPath();ctx.arc(px,py,starR,0,6.284);ctx.fill();
+        }
+      }
+      ctx.save();ctx.rotate(0.4+spin);
+      var bg=ctx.createRadialGradient(0,0,0,0,0,R*0.28);
+      bg.addColorStop(0,'rgba(255,252,235,1)');bg.addColorStop(0.45,'rgba(255,210,125,0.7)');bg.addColorStop(1,'rgba(255,180,90,0)');
+      ctx.fillStyle=bg;ctx.beginPath();ctx.ellipse(0,0,R*0.30,R*0.14,0,0,6.284);ctx.fill();
+      ctx.restore();
+
+      if(R>55){
+        var sx=Math.cos(spin+2.1)*R*0.48, sy=Math.sin(spin+2.1)*R*0.48;
+        ctx.fillStyle='#ffd66b';ctx.beginPath();ctx.arc(sx,sy,R*0.022,0,6.284);ctx.fill();
+        ctx.strokeStyle='rgba(255,214,107,0.75)';ctx.lineWidth=1;
+        ctx.beginPath();ctx.arc(sx,sy,R*0.05,0,6.284);ctx.stroke();
+      }
+      ctx.restore();
+    }else{
+      // Cosmic web filaments & galaxy superclusters
+      var pts=[[-0.55,-0.32],[0.42,-0.42],[0.08,0.08],[-0.38,0.48],[0.58,0.36],[0,-0.64],[0.68,-0.08],[-0.62,0.12],[0.18,0.60]];
+      ctx.strokeStyle='rgba(139,92,246,0.42)';ctx.lineWidth=Math.max(1,R*0.022);
+      for(var i=0;i<pts.length;i++)for(var j=i+1;j<pts.length;j++){
+        if((i+j)%2===0){ctx.beginPath();ctx.moveTo(pts[i][0]*R,pts[i][1]*R);ctx.lineTo(pts[j][0]*R,pts[j][1]*R);ctx.stroke();}
+      }
+      pts.forEach(function(pt){
+        var cg=ctx.createRadialGradient(pt[0]*R,pt[1]*R,0,pt[0]*R,pt[1]*R,R*0.14);
+        cg.addColorStop(0,'rgba(221,214,254,0.9)');cg.addColorStop(1,'rgba(139,92,246,0)');
+        ctx.fillStyle=cg;ctx.beginPath();ctx.arc(pt[0]*R,pt[1]*R,R*0.14,0,6.284);ctx.fill();
+      });
+      if(e===24){
+        ctx.strokeStyle='rgba(57,224,255,0.35)';ctx.lineWidth=Math.max(1,R*0.015);
+        ctx.beginPath();ctx.arc(0,0,R*0.92,0,6.284);ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  function draw(exp,s){
+    ctx.fillStyle='#05050c';ctx.fillRect(0,0,W,H);
+    var cx=W/2,cy=H/2, baseR=Math.min(W,H)*0.26;
+
+    // Subtle logarithmic concentric reticle rings
+    var frac=((exp%1)+1)%1;
+    ctx.strokeStyle='rgba(255,255,255,0.06)';ctx.lineWidth=1;
+    for(var r=-1;r<=2;r++){
+      var rr=baseR*Math.pow(10,r-frac);
+      if(rr>6&&rr<Math.max(W,H)*1.2){ctx.beginPath();ctx.arc(cx,cy,rr,0,6.284);ctx.stroke();}
+    }
+
+    // Draw all milestones within visible zoom range (nested Powers of Ten!)
+    ctx.save();ctx.translate(cx,cy);
+    for(var i=0;i<SCALES.length;i++){
+      var m=SCALES[i], diff=m.e-exp;
+      if(diff<-2.4||diff>2.4)continue;
+      var rad=baseR*Math.pow(10,diff);
+      var alpha=Math.max(0,Math.min(1,1-Math.abs(diff)/2.4));
+      drawMilestone(m,rad,alpha);
+      if(Math.abs(diff)<1.1){
+        ctx.fillStyle='rgba(255,255,255,'+(alpha*0.75).toFixed(2)+')';
+        ctx.font='600 11px -apple-system,sans-serif';ctx.textAlign='center';
+        ctx.fillText(m.n,0,Math.min(H*0.42,rad+16));
+      }
+    }
+    ctx.restore();
+
+    // Scale bar at bottom-right
+    ctx.fillStyle='rgba(255,255,255,.55)';ctx.font='10px ui-monospace,monospace';
+    ctx.fillText('10^'+exp.toFixed(1)+' m',14,H-34);
+  }
+
+  function render(){
+    var exp=curExp;
+    el.exp.value=exp.toFixed(2);
+    el.out.textContent=exp.toFixed(1);
+    var s=nearest(exp);
+    var sz=fmtSize(exp);
+    el.size.textContent=sz;
+    el.name.textContent=s.n;
+    el.desc.textContent=s.d;
+    el.hudScale.textContent=sz;
+    el.hudName.textContent=s.n;
+    el.rows.innerHTML=s.facts.map(function(f){return '<div class="row"><span>•</span><span>'+f+'</span></div>';}).join('');
+    draw(exp,s);
+  }
+
+  function loop(ts){
+    requestAnimationFrame(loop);
+    if(!lastTs)lastTs=ts;
+    var dt=Math.min(0.1,(ts-lastTs)/1000);lastTs=ts;
+    if(touring){
+      curExp+=dt*1.6*tourDir;
+      if(curExp>24.5){curExp=24.5;tourDir=-1;el.dirBtn.textContent='方向：宇宙→微观';}
+      if(curExp<-18){curExp=-18;tourDir=1;el.dirBtn.textContent='方向：微观→宇宙';}
+    }
+    render();
+  }
+
+  el.exp.addEventListener('input',function(){touring=false;el.tourBtn.textContent='▶ 自动穿越';curExp=Number(this.value);});
+  canvas.addEventListener('wheel',function(e){
+    e.preventDefault();touring=false;el.tourBtn.textContent='▶ 自动穿越';
+    curExp=Math.max(-18,Math.min(24.5,curExp+e.deltaY*0.008));
+  },{passive:false});
+  el.tourBtn.onclick=function(){touring=!touring;this.textContent=touring?'⏸ 暂停穿越':'▶ 自动穿越';};
+  el.dirBtn.onclick=function(){tourDir*=-1;this.textContent=tourDir>0?'方向：微观→宇宙':'方向：宇宙→微观';};
+  el.shortcuts.innerHTML=[-15,-9,-6,0,9,12,18,24].map(function(e){
+    return '<button class="act" data-e="'+e+'">'+({'-15':'质子','-9':'DNA','-6':'细胞','0':'人','9':'地球','12':'太阳系','18':'银河','24':'宇宙'})[e]+'</button>';
+  }).join('');
+  el.shortcuts.querySelectorAll('button').forEach(function(b){b.onclick=function(){touring=false;el.tourBtn.textContent='▶ 自动穿越';curExp=Number(this.dataset.e);};});
+  window.addEventListener('resize',resize);
+  resize();requestAnimationFrame(loop);
 
   var SCALES=[
     {e:-18,n:'夸克',d:'目前已知的基本粒子，尺度小于 10⁻¹⁸ m。质子由夸克组成，夸克至今未被观测到有内部结构。',facts:['构成质子/中子','六种"味"','禁闭在强子内']},
@@ -267,67 +686,7 @@ header,.tabs,.panel{animation:pl-rise .55s cubic-bezier(.2,.8,.2,1) both}
     return best;
   }
 
-  function fmtSize(exp){
-    var v=Math.pow(10,exp);
-    if(exp<=-6)return v.toExponential(2)+' m';
-    if(exp<3)return (v*100).toFixed(1)+' cm';
-    if(exp<6)return v.toFixed(1)+' m';
-    if(exp<9)return (v/1000).toFixed(1)+' km';
-    if(exp<12)return (v/1e6).toFixed(1)+' 百万 km';
-    if(exp<15)return (v/1.496e11).toFixed(1)+' AU';
-    return (v/9.46e15).toFixed(1)+' 光年';
-  }
 
-  function draw(exp,s){
-    var w=canvas.width,h=canvas.height;
-    ctx.fillStyle='#05050c';ctx.fillRect(0,0,w,h);
-    var cx=w/2,cy=h/2;
-    var t=(exp-s.e)*0.08;
-    // Stylized fractal-ish illustration keyed to the scale family.
-    ctx.save();ctx.translate(cx,cy);
-    if(exp<0){
-      for(var i=0;i<3;i++){
-        ctx.beginPath();ctx.arc((i-1)*18,Math.sin(i*2)*10,7+Math.abs(t)*6,0,6.284);
-        ctx.fillStyle=['#ff5b7c','#5dade2','#ffd66b'][i];ctx.fill();
-      }
-      ctx.strokeStyle='rgba(255,255,255,.25)';ctx.beginPath();ctx.arc(0,0,44,0,6.284);ctx.stroke();
-    }else if(exp<3){
-      ctx.strokeStyle='#5dade2';ctx.lineWidth=2;
-      for(var k=0;k<6;k++){ctx.beginPath();ctx.moveTo(0,0);
-        ctx.lineTo(Math.cos(k*1.05)*80,Math.sin(k*1.05)*80);ctx.stroke();}
-      ctx.fillStyle='#ffd66b';ctx.beginPath();ctx.arc(0,0,18,0,6.284);ctx.fill();
-    }else{
-      var rings=Math.min(7,Math.max(3,Math.round((exp+18)/7)));
-      for(var r=rings;r>=1;r--){
-        ctx.strokeStyle='rgba('+[93,173,226][r%3]+','+[180,110,255][r%3]+','+255+','+(0.15+0.08*r)+')';
-        ctx.beginPath();ctx.arc(0,0,r*30+Math.abs(t)*10,0,6.284);ctx.stroke();
-      }
-      ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(0,0,6,0,6.284);ctx.fill();
-    }
-    ctx.restore();
-    // Scale bar
-    ctx.fillStyle='rgba(255,255,255,.5)';ctx.font='11px ui-monospace,monospace';
-    ctx.fillText(fmtSize(exp),20,28);
-    ctx.strokeStyle='rgba(255,255,255,.4)';ctx.beginPath();ctx.moveTo(20,36);ctx.lineTo(160,36);ctx.stroke();
-  }
-
-  function render(){
-    var exp=Number(el.exp.value);el.out.textContent=exp.toFixed(1);
-    var s=nearest(exp);
-    el.size.textContent=fmtSize(exp);
-    el.name.textContent=s.n;
-    el.desc.textContent=s.d;
-    el.rows.innerHTML=s.facts.map(function(f){return '<div class="row"><span>•</span><span>'+f+'</span></div>';}).join('');
-    draw(exp,s);
-  }
-
-  el.exp.addEventListener('input',render);
-  el.shortcuts.innerHTML=[-15,-6,0,6,9,15,24].map(function(e){
-    return '<button class="act" data-e="'+e+'">'+({'-15':'质子','-6':'细胞','0':'人','6':'城市','9':'地球','15':'光年','24':'宇宙'})[e]+'</button>';
-  }).join('');
-  el.shortcuts.querySelectorAll('button').forEach(function(b){b.onclick=function(){el.exp.value=this.dataset.e;render();};});
-  window.addEventListener('resize',function(){render();});
-  render();
 })();
 </script>
 
