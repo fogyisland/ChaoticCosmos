@@ -169,6 +169,8 @@
 
 
 
+
+
 /* ===== POLISH:LAYER (auto-injected by scripts/polish.mjs) ===== */
 :root{
   --pl-accent:#ff2d55;
@@ -283,18 +285,18 @@ header,.tabs,.panel{animation:pl-rise .55s cubic-bezier(.2,.8,.2,1) both}
 <body>
 <div class="app">
   <header>
-    <div class="title"><span class="dot"></span><span>🔊 声音与拼读乐园</span></div>
+    <div class="title"><span class="dot"></span><span>🔊 声学与自然拼读实验室</span></div>
     <div class="stats">
       <span class="stat star">⭐ <b id="starCount">0</b></span>
       <span class="stat combo">🔥 <b id="comboCount">0</b></span>
       <span class="stat">Lv.<b id="levelCount">1</b></span>
     </div>
     <div class="tabs">
-      <button data-mode="sound" class="active">🌊 声音</button>
-      <button data-mode="cards">🔤 字母卡</button>
-      <button data-mode="listen">👂 听音选词</button>
-      <button data-mode="blend">🧱 拼读积木</button>
-      <button data-mode="family">👨‍👩‍👧 词族</button>
+      <button data-mode="sound" class="active">🌊 声学共振峰</button>
+      <button data-mode="cards">⚛️ 科学音素卡</button>
+      <button data-mode="listen">👂 听音辨词</button>
+      <button data-mode="blend">🧱 音素积木</button>
+      <button data-mode="family">🧬 科学词族</button>
     </div>
   </header>
   <main>
@@ -310,20 +312,47 @@ header,.tabs,.panel{animation:pl-rise .55s cubic-bezier(.2,.8,.2,1) both}
   var confetti=document.getElementById('confetti'),cctx=confetti.getContext('2d');
   var mode='sound',audioCtx=null;
   var game={stars:0,combo:0,level:1,correct:0,total:0,collected:{}};
-  var sound={freq:440};
+  var sound={freq:440, vowel:'a'};
+  var VOWEL_FORMANTS={
+    i:{ipa:'/iː/',ex:'see',f1:280,f2:2250,desc:'舌位前高，第二共振峰(F2)极高，音色清亮'},
+    a:{ipa:'/æ/',ex:'atom',f1:660,f2:1720,desc:'舌位前低、口腔张大，第一共振峰(F1)高'},
+    o:{ipa:'/ɒ/',ex:'hot',f1:570,f2:840,desc:'舌位后缩、双唇圆拢，F1/F2 接近'},
+    u:{ipa:'/uː/',ex:'moon',f1:310,f2:870,desc:'双唇收圆、口腔通道拉长，F2 极低沉厚'}
+  };
   var ALPHABET=[
-    ['A','æ','🍎 apple'],['B','b','🐻 bear'],['C','k','🐱 cat'],['D','d','🐶 dog'],
-    ['E','e','🥚 egg'],['F','f','🐟 fish'],['G','g','🍇 grape'],['H','h','🏠 hat'],
-    ['I','ɪ','🦀 ink'],['J','dʒ','🧃 juice'],['K','k','🪁 kite'],['L','l','🦁 lion'],
-    ['M','m','🍄 mushroom'],['N','n','🐰 nest'],['O','ɒ','🍊 orange'],['P','p','🎈 pig'],
-    ['Q','kw','👑 queen'],['R','r','🌈 rainbow'],['S','s','☀️ sun'],['T','t','🐯 tiger'],
-    ['U','ʌ','☂️ umbrella'],['V','v','🎻 violin'],['W','w','💧 water'],['X','ks','🎁 box'],
-    ['Y','j','🧶 yarn'],['Z','z','🦓 zebra']
+    ['A','æ','⚛️ atom 原子','前低不圆唇元音：口腔张大，声带充分振动'],
+    ['B','b','🔋 battery 电池','双唇浊塞音：双唇闭紧蓄压后爆破，声带振动'],
+    ['C','k','☄️ comet 彗星','软腭清塞音：舌根抵软腭憋气爆破，声带不振'],
+    ['D','d','🧬 DNA 基因','齿龈浊塞音：舌尖抵上齿龈释放气流'],
+    ['E','e','⚡ electron 电子','前中元音：嘴角微展，气流顺畅共鸣'],
+    ['F','f','🧲 force 力','唇齿清擦音：上齿轻触下唇，高速气流摩擦发声'],
+    ['G','g','🌌 galaxy 星系','软腭浊塞音：舌后部蓄压爆破并伴随声带振动'],
+    ['H','h','🎈 helium 氦气','声门清擦音：气流直接通过声门产生湍流白噪声'],
+    ['I','ɪ','🧊 ice 冰','前高松元音：舌面抬高，形成狭窄前腔共振'],
+    ['J','dʒ','🪐 Jupiter 木星','硬腭浊破擦音：先阻塞后摩擦，能量集中在中高频'],
+    ['K','k','⚡ kinetic 动能','软腭清塞音：瞬态脉冲频谱极宽，无基频'],
+    ['L','l','🔦 laser 激光','齿龈边音：气流从舌头两侧绕流而出'],
+    ['M','m','🧲 magnet 磁铁','双唇鼻音：口腔闭合，声波经鼻腔共鸣输出'],
+    ['N','n','🧠 neuron 神经元','齿龈鼻音：舌尖抵齿龈，鼻腔通道共振（约250Hz）'],
+    ['O','ɒ','🫧 oxygen 氧气','后低圆唇元音：口腔后部共鸣，低频能量饱满'],
+    ['P','p','🔆 photon 光子','双唇清塞音：典型的短促瞬态气压脉冲'],
+    ['Q','kw','⚛️ quark 夸克','清塞音+圆唇滑音：声道形状快速过渡'],
+    ['R','r','🚀 rocket 火箭','卷舌近音：第三共振峰(F3)显著降低是其声学标志'],
+    ['S','s','☀️ solar 太阳','齿龈清擦音：高频湍流能量集中在 4000–8000 Hz'],
+    ['T','t','🔭 telescope 望远镜','齿龈清塞音：短促高频爆破音'],
+    ['U','ʌ','🌌 universe 宇宙','央低元音：声道近似均匀管，共振峰分布均衡'],
+    ['V','v','🌋 volcano 火山','唇齿浊擦音：高频摩擦叠加坡度基频振动'],
+    ['W','w','🌊 wave 波','圆唇滑音：共振峰随唇形张开迅速滑动'],
+    ['X','ks','🩻 X-ray 射线','双音素组合：先清塞音 /k/ 后高频擦音 /s/'],
+    ['Y','j','📅 year 光年','硬腭滑音：高 F2 起点向后续元音滑移'],
+    ['Z','z','0️⃣ zero 绝对零度','齿龈浊擦音：声带周期脉冲 + 高频摩擦噪声']
   ];
-  var WORDS=[['c','a','t','cat','🐱'],['d','o','g','dog','🐶'],['s','u','n','sun','☀️'],
-    ['m','a','p','map','🗺️'],['b','i','g','big','🐘'],['p','e','n','pen','🖊️'],
-    ['h','a','t','hat','🎩'],['r','e','d','red','🔴'],['h','e','n','hen','🐔'],
-    ['f','i','sh','fish','🐟'],['c','u','p','cup','🥤'],['b','u','s','bus','🚌']];
+  var WORDS=[
+    ['s','u','n','sun','☀️ 太阳'],['l','a','b','lab','🧪 实验室'],['g','a','s','gas','💨 气体'],
+    ['m','a','p','map','🗺️ 地图'],['i','o','n','ion','⚡ 离子'],['w','e','b','web','🕸️ 网络'],
+    ['j','e','t','jet','✈️ 喷气'],['g','e','m','gem','💎 晶体'],['r','o','d','rod','🧲 磁棒'],
+    ['m','i','x','mix','⚗️ 混合'],['b','a','t','bat','🦇 声呐'],['b','u','g','bug','🐞 昆虫']
+  ];
   var listen={answer:0,options:[]};
   var blend={slots:['','',''],active:0};
   var family={rime:'-at',onsets:['b','c','h','m','p','s','t'],found:{}};
@@ -388,23 +417,53 @@ header,.tabs,.panel{animation:pl-rise .55s cubic-bezier(.2,.8,.2,1) both}
     step();
   }
 
+  function playVowelFormant(key){
+    var vf=VOWEL_FORMANTS[key];if(!vf)return;
+    var a=ac(), now=a.currentTime;
+    var osc=a.createOscillator();
+    osc.type='sawtooth'; osc.frequency.value=Math.min(260,Math.max(100,sound.freq*0.4));
+    var f1=a.createBiquadFilter(); f1.type='bandpass'; f1.frequency.value=vf.f1; f1.Q.value=6;
+    var f2=a.createBiquadFilter(); f2.type='bandpass'; f2.frequency.value=vf.f2; f2.Q.value=8;
+    var master=a.createGain();
+    master.gain.setValueAtTime(0,now);
+    master.gain.linearRampToValueAtTime(0.35,now+0.05);
+    master.gain.linearRampToValueAtTime(0,now+0.85);
+    osc.connect(f1); osc.connect(f2);
+    f1.connect(master); f2.connect(master);
+    master.connect(a.destination);
+    osc.start(now); osc.stop(now+0.9);
+  }
+
   /* ---------- Sound lab ---------- */
   function renderSound(){
-    stage.innerHTML='<div class="freq-big">'+sound.freq+'<small> Hz</small></div>'+
-      '<canvas id="wave" width="520" height="150"></canvas>'+
-      '<div class="row-controls"><button class="act primary" id="playTone">▶ 播放纯音</button>'+
-      '<button class="act" id="lowTone">低音 200Hz</button><button class="act" id="highTone">高音 800Hz</button></div>'+
-      '<div class="score-line">拖动下方滑块改变频率，波形越密、音调越高。</div>';
+    var vf=VOWEL_FORMANTS[sound.vowel];
+    stage.innerHTML='<div class="freq-big">'+sound.freq+'<small> Hz · '+vf.ipa+' ('+vf.ex+')</small></div>'+
+      '<canvas id="wave" width="520" height="160"></canvas>'+
+      '<div class="row-controls">'+
+      Object.keys(VOWEL_FORMANTS).map(function(k){
+        var item=VOWEL_FORMANTS[k];
+        return '<button class="act'+(sound.vowel===k?' primary':'')+'" data-vf="'+k+'">合成元音 '+item.ipa+'</button>';
+      }).join('')+
+      '<button class="act" id="playTone">▶ 纯音 '+sound.freq+'Hz</button></div>'+
+      '<div class="score-line">上方为声波波形，下方为口腔第一/第二共振峰（F1 / F2）频谱：不同元音本质上是口腔改变了共振频率。</div>';
     drawWave(sound.freq);
-    document.getElementById('playTone').onclick=function(){tone(sound.freq,0.9);animateWave();};
-    document.getElementById('lowTone').onclick=function(){sound.freq=200;renderSound();tone(200,0.9);};
-    document.getElementById('highTone').onclick=function(){sound.freq=800;renderSound();tone(800,0.9);};
-    side.innerHTML='<h2>声音科学</h2>'+
-      '<div class="ctrl"><label>频率 <output>'+sound.freq+' Hz</output></label>'+
-      '<input type="range" id="freq" min="80" max="2000" step="10" value="'+sound.freq+'"></div>'+
-      '<div class="score-line"><b style="color:var(--blue)">频率越高 → 音调越高</b><br><br>'+
-      '· 钢琴中央 C = 262 Hz<br>· 标准音 A = 440 Hz<br>· 人耳听觉范围 20–20000 Hz<br><br>'+
-      '试着先听 200 Hz 再听 800 Hz，让孩子直观理解「高低」的概念。</div>';
+    stage.querySelectorAll('[data-vf]').forEach(function(b){
+      b.onclick=function(){
+        sound.vowel=b.dataset.vf;
+        renderSound();
+        playVowelFormant(sound.vowel);
+        animateWave();
+      };
+    });
+    document.getElementById('playTone').onclick=function(){tone(sound.freq,0.8);animateWave();};
+    side.innerHTML='<h2>声学共振峰实验室</h2>'+
+      '<div class="ctrl"><label>基频 F0 <output>'+sound.freq+' Hz</output></label>'+
+      '<input type="range" id="freq" min="80" max="1200" step="10" value="'+sound.freq+'"></div>'+
+      '<div class="score-line"><b style="color:var(--cyan)">当前元音 '+vf.ipa+'（'+vf.ex+'）</b><br>'+
+      '· F1（张口度）：<b>'+vf.f1+' Hz</b><br>'+
+      '· F2（舌位前后）：<b>'+vf.f2+' Hz</b><br><br>'+
+      vf.desc+'<br><br>'+
+      '点击「合成元音」会用锯齿波模拟声带振动，再通过 F1/F2 双带通滤波器模拟口腔共鸣！</div>';
     document.getElementById('freq').oninput=function(){sound.freq=Number(this.value);this.previousElementSibling.querySelector('output').textContent=sound.freq+' Hz';drawWave(sound.freq);};
   }
   function drawWave(freq){
@@ -413,10 +472,21 @@ header,.tabs,.panel{animation:pl-rise .55s cubic-bezier(.2,.8,.2,1) both}
     c.width=r.width*dpr;c.height=r.height*dpr;
     var x=c.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);
     var w=r.width,h=r.height;x.clearRect(0,0,w,h);
-    var cycles=Math.max(2,Math.min(44,freq/36));
+    var vf=VOWEL_FORMANTS[sound.vowel];
+    // Draw F1/F2 formant bars in background
+    [vf.f1,vf.f2].forEach(function(f,idx){
+      var bx=(f/2600)*w, bw=34;
+      var g=x.createLinearGradient(0,h,0,20);
+      g.addColorStop(0,idx===0?'rgba(255,214,107,0.35)':'rgba(34,211,238,0.35)');
+      g.addColorStop(1,'rgba(0,0,0,0)');
+      x.fillStyle=g;x.fillRect(bx-bw/2,24,bw,h-24);
+      x.fillStyle=idx===0?'#ffd66b':'#22d3ee';x.font='10px ui-monospace,monospace';
+      x.fillText((idx===0?'F1 ':'F2 ')+f+'Hz',bx-22,16);
+    });
+    var cycles=Math.max(2,Math.min(36,freq/34));
     x.strokeStyle='#5dade2';x.lineWidth=2;x.beginPath();
     for(var i=0;i<=w;i++){
-      var y=h/2-Math.sin(i/w*cycles*Math.PI*2)*h*0.32;
+      var y=h*0.56-Math.sin(i/w*cycles*Math.PI*2)*h*0.24;
       if(i===0)x.moveTo(i,y);else x.lineTo(i,y);
     }
     x.stroke();
@@ -448,14 +518,16 @@ header,.tabs,.panel{animation:pl-rise .55s cubic-bezier(.2,.8,.2,1) both}
         this.classList.add('on');
         var item=ALPHABET[Number(this.dataset.i)];
         document.getElementById('spotlight').innerHTML='<div class="spotlight-letter">'+item[0]+'</div>'+
-          '<div class="spotlight-word">'+item[2]+'</div>';
-        speak(item[0],0.65);
+          '<div class="spotlight-word">'+item[2]+' · /'+item[1]+'/</div>';
+        var phys=document.getElementById('cardPhysics');
+        if(phys) phys.innerHTML='<b style="color:var(--cyan)">'+item[2]+'</b><br><br>'+item[3];
+        speak(item[2].replace(/^[^\w]+/,''),0.75);
         reward(0);
       };
     });
-    side.innerHTML='<h2>字母声音卡</h2><div class="score-line">'+
-      '26 个字母，点击听标准发音与例词。<br><br>Phonics 的核心是把「字形」和「音素」对应起来 —— 这是自然拼读的第一步。<br><br>'+
-      '<span class="stars">★</span> 每点一个字母积累探索进度。</div>';
+    side.innerHTML='<h2>科学音素与发音物理</h2><div class="score-line" id="cardPhysics">'+
+      '26 个科学主题词汇，点击任意字母听发音并查看<b>声道发音物理机制</b>。<br><br>'+
+      '例如：/s/ 是高频湍流摩擦，/b/ 是双唇蓄压爆破，/m/ 是鼻腔共鸣。</div>';
   }
 
   /* ---------- Listen & choose ---------- */
@@ -603,6 +675,8 @@ header,.tabs,.panel{animation:pl-rise .55s cubic-bezier(.2,.8,.2,1) both}
   updateStats();setMode('sound');
 })();
 </script>
+
+
 
 
 

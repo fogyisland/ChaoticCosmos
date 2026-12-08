@@ -42,7 +42,19 @@
   .act.primary{background:var(--red);border-color:var(--red);color:#fff}
   .verdict{margin-top:10px;border-radius:10px;padding:9px 11px;font-size:11px;line-height:1.7;border:1px solid var(--border);color:var(--amber)}
   .note{font:10px/1.7 ui-monospace,Menlo,monospace;color:var(--muted);margin-top:9px}
+  .vision-box{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;width:100%;height:100%}
+  .e-board{width:min(340px,86vw);aspect-ratio:1;border-radius:16px;background:#f7f8fa;color:#111;display:grid;place-items:center;box-shadow:0 16px 40px rgba(0,0,0,.45);position:relative}
+  .e-glyph{font-weight:900;line-height:1;user-select:none;font-family:Arial,Helvetica,sans-serif;transition:transform .18s ease}
+  .dir-pad{display:grid;grid-template-columns:repeat(3,48px);grid-template-rows:repeat(2,44px);gap:6px;justify-content:center}
+  .dir-btn{border-radius:10px;border:1px solid var(--border);background:rgba(255,255,255,.08);color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+  .dir-btn:hover{background:rgba(255,255,255,.16)}
+  .dir-btn:active{transform:scale(.92)}
+  .sub-tabs{display:flex;gap:5px;margin-bottom:8px}
+  .sub-tab{flex:1;padding:6px 8px;border-radius:8px;border:1px solid var(--border);background:rgba(255,255,255,.05);color:var(--muted);font-size:11px;font-weight:600;cursor:pointer;text-align:center}
+  .sub-tab.on{background:rgba(255,91,124,.2);border-color:var(--pink);color:#fff}
   @media(max-width:767px){.app{padding:6px;gap:6px}main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(260px,1fr) auto}}
+
+
 
 
 
@@ -220,11 +232,12 @@ header,.tabs,.panel{animation:pl-rise .55s cubic-bezier(.2,.8,.2,1) both}
 <body>
 <div class="app">
   <header>
-    <div class="title"><span class="dot"></span><span>👁️ 感官极限挑战</span></div>
+    <div class="title"><span class="dot"></span><span>👁️ 感官极限与视力自测</span></div>
     <div class="tabs">
-      <button data-mode="color" class="active">色感</button>
-      <button data-mode="hearing">听力</button>
-      <button data-mode="reaction">反应</button>
+      <button data-mode="vision" class="active">👁️ 视力</button>
+      <button data-mode="color">🎨 色感</button>
+      <button data-mode="hearing">👂 听力</button>
+      <button data-mode="reaction">⚡ 反应</button>
     </div>
   </header>
   <main>
@@ -236,7 +249,12 @@ header,.tabs,.panel{animation:pl-rise .55s cubic-bezier(.2,.8,.2,1) both}
 (function(){
   'use strict';
   var stage=document.getElementById('stage'),side=document.getElementById('side');
-  var mode='color', audioCtx=null;
+  var mode='vision', audioCtx=null;
+  var ACUITY=[
+    {log:4.0,dec:0.10},{log:4.2,dec:0.15},{log:4.4,dec:0.25},{log:4.6,dec:0.40},
+    {log:4.8,dec:0.60},{log:4.9,dec:0.80},{log:5.0,dec:1.00},{log:5.1,dec:1.20},{log:5.2,dec:1.50}
+  ];
+  var visionState={sub:'e',eye:'双眼',distCm:50,pxPerMm:3.78,level:2,dir:0,misses:0,done:false,records:{}};
   var colorState={n:4,delta:34,trial:0,correct:0,start:0};
   var hearState={freq:1000,heard:0,volume:0.3};
   var reactState={times:[],waiting:false,timer:null,shownAt:0,round:0};
@@ -244,7 +262,123 @@ header,.tabs,.panel{animation:pl-rise .55s cubic-bezier(.2,.8,.2,1) both}
 
   function setMode(m){mode=m;document.querySelectorAll('.tabs button').forEach(function(b){b.classList.toggle('active',b.dataset.mode===m);});render();}
   function render(){
-    if(mode==='color')renderColor();else if(mode==='hearing')renderHearing();else renderReaction();
+    if(mode==='vision')renderVision();
+    else if(mode==='color')renderColor();
+    else if(mode==='hearing')renderHearing();
+    else renderReaction();
+  }
+
+  function nextVisionDir(){
+    visionState.dir=Math.floor(Math.random()*4); // 0:right,1:down,2:left,3:up
+  }
+  function answerVision(ansDir){
+    if(mode!=='vision'||visionState.sub!=='e'||visionState.done)return;
+    if(ansDir===visionState.dir){
+      visionState.misses=0;
+      if(visionState.level<ACUITY.length-1){
+        visionState.level++;
+        nextVisionDir();
+      }else{
+        visionState.done=true;
+        visionState.records[visionState.eye]=ACUITY[visionState.level];
+      }
+    }else{
+      visionState.misses++;
+      if(visionState.misses>=2){
+        var bestIdx=Math.max(0,visionState.level-1);
+        visionState.level=bestIdx;
+        visionState.done=true;
+        visionState.records[visionState.eye]=ACUITY[bestIdx];
+      }else{
+        nextVisionDir();
+      }
+    }
+    renderVision();
+  }
+
+  function drawAstigmatismDial(){
+    var c=document.getElementById('astigCanvas');if(!c)return;
+    var dpr=Math.min(window.devicePixelRatio||1,2), s=Math.min(320,stage.clientWidth*0.82,stage.clientHeight*0.78);
+    c.width=s*dpr;c.height=s*dpr;c.style.width=s+'px';c.style.height=s+'px';
+    var x=c.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);
+    x.fillStyle='#f7f8fa';x.fillRect(0,0,s,s);
+    var cx=s/2,cy=s/2,r1=s*0.10,r2=s*0.42;
+    x.strokeStyle='#111';x.lineWidth=2.2;
+    for(var i=0;i<12;i++){
+      var a=(i/12)*Math.PI;
+      x.beginPath();
+      x.moveTo(cx+Math.cos(a)*r1,cy+Math.sin(a)*r1);
+      x.lineTo(cx+Math.cos(a)*r2,cy+Math.sin(a)*r2);
+      x.moveTo(cx-Math.cos(a)*r1,cy-Math.sin(a)*r1);
+      x.lineTo(cx-Math.cos(a)*r2,cy-Math.sin(a)*r2);
+      x.stroke();
+    }
+    x.fillStyle='#ff2442';x.beginPath();x.arc(cx,cy,3.5,0,6.284);x.fill();
+  }
+
+  function renderVision(){
+    var cur=ACUITY[visionState.level];
+    // 5-arcminute Snellen height in mm: d_mm * tan(5') / dec
+    var heightMm=(visionState.distCm*10)*0.001454/cur.dec;
+    var sizePx=Math.max(8,Math.min(180,heightMm*visionState.pxPerMm));
+    var rot=visionState.dir*90;
+
+    if(visionState.sub==='e'){
+      stage.innerHTML='<div class="vision-box">'+
+        '<div class="e-board">'+
+        (visionState.done
+          ?'<div style="text-align:center;padding:16px"><div style="font-size:13px;color:#666;margin-bottom:6px">'+visionState.eye+'测试完成</div><div style="font:800 44px/1 ui-monospace,monospace;color:#111">'+cur.log.toFixed(1)+'</div><div style="font-size:13px;color:#444;margin-top:6px">小数视力 ≈ '+cur.dec.toFixed(2)+'</div></div>'
+          :'<div class="e-glyph" style="font-size:'+sizePx.toFixed(1)+'px;transform:rotate('+rot+'deg)">E</div>')+
+        '<div style="position:absolute;bottom:8px;font:600 10px ui-monospace,monospace;color:#888">当前档位 '+cur.log.toFixed(1)+' ('+cur.dec.toFixed(2)+') · '+visionState.eye+'</div>'+
+        '</div>'+
+        '<div class="dir-pad">'+
+        '<div></div><button class="dir-btn" data-dir="3" aria-label="上">↑</button><div></div>'+
+        '<button class="dir-btn" data-dir="2" aria-label="左">←</button><button class="dir-btn" data-dir="1" aria-label="下">↓</button><button class="dir-btn" data-dir="0" aria-label="右">→</button>'+
+        '</div>'+
+        '<div style="font-size:11px;color:var(--muted)">请保持约 '+visionState.distCm+' cm 距离，点击或按键盘 ↑ ↓ ← → 选择 E 字开口方向</div>'+
+        '</div>';
+      stage.querySelectorAll('[data-dir]').forEach(function(b){
+        b.onclick=function(){answerVision(Number(b.dataset.dir));};
+      });
+    }else{
+      stage.innerHTML='<div class="vision-box">'+
+        '<canvas id="astigCanvas" style="border-radius:16px;box-shadow:0 16px 40px rgba(0,0,0,.45)"></canvas>'+
+        '<div style="font-size:11px;color:var(--muted);max-width:340px;text-align:center;line-height:1.6">摘下散光镜或单眼遮挡注视中心红点：若所有方向放射线粗细黑度均匀，则无明显散光；若某个方向明显更黑更清晰，建议到医院验光排查散光。</div>'+
+        '</div>';
+      drawAstigmatismDial();
+    }
+
+    var recHtml=['左眼','右眼','双眼'].map(function(e){
+      var r=visionState.records[e];
+      return '<div class="row"><span>'+e+'记录</span><span>'+(r?(r.log.toFixed(1)+' ('+r.dec.toFixed(2)+')'):'未测')+'</span></div>';
+    }).join('');
+
+    side.innerHTML='<h2>视力自测</h2>'+
+      '<div class="sub-tabs">'+
+      '<button class="sub-tab'+(visionState.sub==='e'?' on':'')+'" data-vsub="e">E字视力表</button>'+
+      '<button class="sub-tab'+(visionState.sub==='astig'?' on':'')+'" data-vsub="astig">散光盘</button>'+
+      '</div>'+
+      '<div class="big">'+(visionState.records[visionState.eye]?visionState.records[visionState.eye].log.toFixed(1):cur.log.toFixed(1))+'<small>五分视力 (≈'+cur.dec.toFixed(2)+')</small></div>'+
+      '<div class="sub-tabs" style="margin-top:9px">'+
+      ['双眼','左眼','右眼'].map(function(e){return '<button class="sub-tab'+(visionState.eye===e?' on':'')+'" data-veye="'+e+'">'+e+'</button>';}).join('')+
+      '</div>'+
+      '<div class="ctrl"><label>测试距离<output>'+visionState.distCm+' cm</output></label>'+
+      '<input type="range" id="vDist" min="35" max="200" step="5" value="'+visionState.distCm+'"></div>'+
+      '<div class="ctrl"><label>屏幕像素密度校准<output>'+visionState.pxPerMm.toFixed(2)+' px/mm</output></label>'+
+      '<input type="range" id="vPpm" min="2.5" max="6.5" step="0.05" value="'+visionState.pxPerMm+'"></div>'+
+      '<div class="rows">'+recHtml+'</div>'+
+      '<button class="act primary" id="vReset">↺ 重新测当前眼</button>'+
+      '<div class="note">近距离屏幕测试受亮度与像素限制，结果仅供日常参考，不能替代医院医学验光。</div>';
+
+    side.querySelectorAll('[data-vsub]').forEach(function(b){
+      b.onclick=function(){visionState.sub=b.dataset.vsub;renderVision();};
+    });
+    side.querySelectorAll('[data-veye]').forEach(function(b){
+      b.onclick=function(){visionState.eye=b.dataset.veye;visionState.level=2;visionState.misses=0;visionState.done=false;nextVisionDir();renderVision();};
+    });
+    document.getElementById('vDist').oninput=function(){visionState.distCm=Number(this.value);renderVision();};
+    document.getElementById('vPpm').oninput=function(){visionState.pxPerMm=Number(this.value);renderVision();};
+    document.getElementById('vReset').onclick=function(){visionState.level=2;visionState.misses=0;visionState.done=false;nextVisionDir();renderVision();};
   }
 
   function newColorRound(){
@@ -346,10 +480,18 @@ header,.tabs,.panel{animation:pl-rise .55s cubic-bezier(.2,.8,.2,1) both}
     var cont=document.getElementById('contReact');if(cont)cont.onclick=showTarget;
   }
 
+  window.addEventListener('keydown',function(e){
+    if(mode!=='vision'||visionState.sub!=='e')return;
+    var map={ArrowRight:0,ArrowDown:1,ArrowLeft:2,ArrowUp:3};
+    if(e.key in map){e.preventDefault();answerVision(map[e.key]);}
+  });
   document.querySelectorAll('.tabs button').forEach(function(b){b.onclick=function(){setMode(b.dataset.mode);};});
+  nextVisionDir();
   render();
 })();
 </script>
+
+
 
 
 

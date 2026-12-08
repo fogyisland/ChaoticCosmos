@@ -102,6 +102,8 @@
 
 
 
+
+
 /* ===== POLISH:LAYER (auto-injected by scripts/polish.mjs) ===== */
 :root{
   --pl-accent:#ff2d55;
@@ -216,11 +218,15 @@ header,.tabs,.panel{animation:pl-rise .55s cubic-bezier(.2,.8,.2,1) both}
 <body>
 <div class="app">
   <header>
-    <div class="title"><span class="dot"></span><span>🌀 视错觉实验室</span></div>
-    <div class="tabs">
-      <button data-mode="checker" class="active">棋盘阴影</button>
-      <button data-mode="stroop">Stroop</button>
-      <button data-mode="muller">缪勒-莱尔</button>
+    <div class="title"><span class="dot"></span><span>🌀 视错觉实验室 · 7 大交互验证</span></div>
+    <div class="tabs" style="flex-wrap:wrap">
+      <button data-mode="checker" class="active">♟️ 棋盘阴影</button>
+      <button data-mode="ebbinghaus">🔵 艾宾浩斯</button>
+      <button data-mode="ponzo">🛤️ 庞佐铁轨</button>
+      <button data-mode="muller">📏 缪勒-莱尔</button>
+      <button data-mode="motion">🌀 运动诱发盲</button>
+      <button data-mode="grid">⬛ 赫尔曼栅格</button>
+      <button data-mode="stroop">🎨 Stroop</button>
     </div>
   </header>
   <main>
@@ -232,45 +238,200 @@ header,.tabs,.panel{animation:pl-rise .55s cubic-bezier(.2,.8,.2,1) both}
 (function(){
   'use strict';
   var stage=document.getElementById('stage'),side=document.getElementById('side');
-  var mode='checker';
+  var mode='checker', animId=0;
+  var state={bridge:false,hideFins:false,ebOuter:34,hideEb:false,hidePonzo:false,mibSpeed:1.0,gridDark:true};
 
-  function setMode(m){mode=m;document.querySelectorAll('.tabs button').forEach(function(b){b.classList.toggle('active',b.dataset.mode===m);});render();}
+  function setMode(m){
+    if(animId){cancelAnimationFrame(animId);animId=0;}
+    mode=m;
+    document.querySelectorAll('.tabs button').forEach(function(b){b.classList.toggle('active',b.dataset.mode===m);});
+    render();
+  }
   function render(){
-    if(mode==='checker')renderChecker();else if(mode==='stroop')renderStroop();else renderMuller();
+    if(mode==='checker')renderChecker();
+    else if(mode==='ebbinghaus')renderEbbinghaus();
+    else if(mode==='ponzo')renderPonzo();
+    else if(mode==='muller')renderMuller();
+    else if(mode==='motion')renderMotion();
+    else if(mode==='grid')renderGrid();
+    else renderStroop();
   }
 
   function renderChecker(){
-    stage.innerHTML='<canvas id="ck" width="440" height="300"></canvas>';
+    stage.innerHTML='<canvas id="ck" width="460" height="310"></canvas>';
     var c=document.getElementById('ck'),x=c.getContext('2d');
-    var s=36, cols=8, rows=6, ox=30, oy=18;
+    var s=38, cols=8, rows=6, ox=36, oy=22;
     for(var r=0;r<rows;r++)for(var col=0;col<cols;col++){
       x.fillStyle=(r+col)%2===0?'#b9b9b9':'#6b6b6b';
       x.fillRect(ox+col*s,oy+r*s,s,s);
     }
-    // Cylinder casting a shadow across the board.
-    x.fillStyle='rgba(0,0,0,0.30)';
-    x.beginPath();x.ellipse(220,190,150,42,0,0,6.284);x.fill();
-    x.fillStyle='#8a8a8a';x.fillRect(186,40,60,150);
-    x.beginPath();x.ellipse(216,40,30,10,0,0,6.284);x.fill();
-    // A and B are literally the same grey; context makes them look different.
-    x.fillStyle='#8a8a8a';x.fillRect(ox+1*s,oy+4*s,s,s);
-    x.fillStyle='#8a8a8a';x.fillRect(ox+5*s,oy+2*s,s,s);
+    x.fillStyle='rgba(0,0,0,0.32)';
+    x.beginPath();x.ellipse(234,198,154,44,0,0,6.284);x.fill();
+    x.fillStyle='#8a8a8a';x.fillRect(198,42,62,156);
+    x.beginPath();x.ellipse(229,42,31,10,0,0,6.284);x.fill();
+    // A and B are literally the same grey (#8a8a8a)
+    var ax=ox+1*s, ay=oy+4*s, bx=ox+5*s, by=oy+2*s;
+    x.fillStyle='#8a8a8a';x.fillRect(ax,ay,s,s);
+    x.fillStyle='#8a8a8a';x.fillRect(bx,by,s,s);
+    if(state.bridge){
+      x.strokeStyle='#8a8a8a';x.lineWidth=18;x.lineCap='round';
+      x.beginPath();x.moveTo(ax+s/2,ay+s/2);x.lineTo(bx+s/2,by+s/2);x.stroke();
+    }
     x.fillStyle='#fff';x.font='bold 13px sans-serif';
-    x.fillText('A',ox+s+12,oy+4*s+22);x.fillText('B',ox+5*s+12,oy+2*s+22);
-    side.innerHTML='<h2>棋盘阴影错觉</h2><div class="big">A = B</div>'+
-      '<div class="verdict">A 与 B 两个方格使用了<b>完全相同的灰色</b>（#8a8a8a）。<br><br>大脑把当前方圆柱视为遮挡光源的物体，自动"减去"阴影，于是阴影中的 B 被感知为更亮的格子，而 A 被感知为更暗。<br><br>这是<b>恒常性</b>（color constancy）机制的副作用：视觉系统优先推断物体"本来的颜色"，而不是视网膜接收到的光强。</div>'+
-      '<div class="note">试着用手指遮住周围格子，只留 A 和 B —— 错觉会明显减弱。</div>';
+    x.fillText('A',ax+13,ay+24);x.fillText('B',bx+13,by+24);
+
+    side.innerHTML='<h2>棋盘阴影错觉 (Adelson)</h2><div class="big">A = B</div>'+
+      '<button class="act" id="ckBridge" style="width:100%;margin-top:10px;background:'+(state.bridge?'var(--red)':'rgba(255,255,255,.08)')+'">'+(state.bridge?'✓ 已连接同色灰桥（点击还原）':'🔍 一键连桥验证 A = B')+'</button>'+
+      '<div class="verdict">A 与 B 两个方格使用了<b>完全相同的灰色（#8a8a8a）</b>。<br><br>大脑把绿色/灰色圆柱视为遮挡光源的物体，自动“减去”阴影，于是阴影中的 B 被脑补为亮格，而 A 被感知为暗格。</div>'+
+      '<div class="note">点击上方「一键连桥验证」，一条纯色灰桥会直接把 A 和 B 连成一体，瞬间打破错觉！</div>';
+    document.getElementById('ckBridge').onclick=function(){state.bridge=!state.bridge;renderChecker();};
+  }
+
+  function renderEbbinghaus(){
+    stage.innerHTML='<canvas id="eb" width="460" height="310"></canvas>';
+    var c=document.getElementById('eb'),x=c.getContext('2d');
+    x.clearRect(0,0,460,310);
+    var lx=130, rx=330, cy=155, centerR=16;
+    if(!state.hideEb){
+      // Left: surrounded by large circles
+      var bigR=state.ebOuter, distL=centerR+bigR+12;
+      x.fillStyle='rgba(160,175,200,0.45)';
+      for(var i=0;i<6;i++){
+        var a=i*Math.PI/3;
+        x.beginPath();x.arc(lx+Math.cos(a)*distL,cy+Math.sin(a)*distL,bigR,0,6.284);x.fill();
+      }
+      // Right: surrounded by small circles
+      var smR=7, distR=centerR+smR+10;
+      for(var j=0;j<8;j++){
+        var b=j*Math.PI/4;
+        x.beginPath();x.arc(rx+Math.cos(b)*distR,cy+Math.sin(b)*distR,smR,0,6.284);x.fill();
+      }
+    }
+    x.fillStyle='#ff8c42';
+    x.beginPath();x.arc(lx,cy,centerR,0,6.284);x.fill();
+    x.beginPath();x.arc(rx,cy,centerR,0,6.284);x.fill();
+    x.fillStyle='rgba(255,255,255,0.55)';x.font='11px sans-serif';x.textAlign='center';
+    x.fillText('直径 32 px',lx,cy+86);x.fillText('直径 32 px',rx,cy+86);
+
+    side.innerHTML='<h2>艾宾浩斯大小错觉</h2><div class="big">左 = 右</div>'+
+      '<button class="act" id="ebToggle" style="width:100%;margin-top:10px;background:'+(state.hideEb?'var(--red)':'rgba(255,255,255,.08)')+'">'+(state.hideEb?'👁️ 显示周围参照圆':'🔍 隐藏周围圆验证相等')+'</button>'+
+      '<div style="margin-top:10px"><label style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:5px"><span>左侧外围圆大小</span><span>'+state.ebOuter+' px</span></label>'+
+      '<input type="range" id="ebRange" min="14" max="44" step="1" value="'+state.ebOuter+'" style="width:100%"></div>'+
+      '<div class="verdict">两个橙色中心圆<b>直径完全相同（32 px）</b>。<br><br>大脑在评估物体大小时高度依赖周围参照物对比：被大圆包围时显得小，被小圆包围时显得大。</div>'+
+      '<div class="note">拖动滑块放大外围圆，或点击隐藏外围圆直接对比。</div>';
+    document.getElementById('ebToggle').onclick=function(){state.hideEb=!state.hideEb;renderEbbinghaus();};
+    document.getElementById('ebRange').oninput=function(){state.ebOuter=Number(this.value);renderEbbinghaus();};
+  }
+
+  function renderPonzo(){
+    stage.innerHTML='<canvas id="pz" width="460" height="310"></canvas>';
+    var c=document.getElementById('pz'),x=c.getContext('2d');
+    x.clearRect(0,0,460,310);
+    if(!state.hidePonzo){
+      x.strokeStyle='rgba(170,190,220,0.45)';x.lineWidth=2.5;
+      x.beginPath();x.moveTo(210,30);x.lineTo(60,290);x.moveTo(250,30);x.lineTo(400,290);x.stroke();
+      for(var y=55;y<=275;y+=28){
+        var t=(y-30)/260, lx=210-t*150, rx=250+t*150;
+        x.strokeStyle='rgba(170,190,220,0.22)';x.lineWidth=1.5;
+        x.beginPath();x.moveTo(lx+10,y);x.lineTo(rx-10,y);x.stroke();
+      }
+    }
+    // Two identical yellow horizontal bars (130 px)
+    x.fillStyle='#ffd66b';
+    x.fillRect(165,78,130,12);
+    x.fillRect(165,222,130,12);
+    x.strokeStyle='rgba(255,91,124,0.45)';x.setLineDash([4,4]);x.lineWidth=1;
+    if(state.hidePonzo){
+      x.beginPath();x.moveTo(165,65);x.lineTo(165,250);x.moveTo(295,65);x.lineTo(295,250);x.stroke();
+    }
+    x.setLineDash([]);
+
+    side.innerHTML='<h2>庞佐铁轨错觉 (Ponzo)</h2><div class="big">上 = 下</div>'+
+      '<button class="act" id="pzToggle" style="width:100%;margin-top:10px;background:'+(state.hidePonzo?'var(--red)':'rgba(255,255,255,.08)')+'">'+(state.hidePonzo?'👁️ 显示透视铁轨':'🔍 隐藏铁轨 + 对齐线')+'</button>'+
+      '<div class="verdict">上下两条黄色横条<b>长度完全相同（130 px）</b>。<br><br>向远方汇聚的线条触发了透视深度判断：大脑认为上方横条在“更远处”，因此自动将其放大补偿，看起来比下方更长。</div>'+
+      '<div class="note">点击「隐藏铁轨」即可用垂直虚线验证它们完全等长。</div>';
+    document.getElementById('pzToggle').onclick=function(){state.hidePonzo=!state.hidePonzo;renderPonzo();};
+  }
+
+  function renderMotion(){
+    stage.innerHTML='<canvas id="mb" width="460" height="310"></canvas>';
+    var c=document.getElementById('mb'),x=c.getContext('2d'),angle=0;
+    function step(){
+      if(mode!=='motion')return;
+      x.fillStyle='#06070c';x.fillRect(0,0,460,310);
+      var cx=230,cy=155;
+      // Rotating blue cross grid
+      x.save();x.translate(cx,cy);x.rotate(angle);
+      x.strokeStyle='rgba(60,135,255,0.65)';x.lineWidth=2;
+      for(var gx=-150;gx<=150;gx+=30){
+        for(var gy=-150;gy<=150;gy+=30){
+          if(gx*gx+gy*gy>150*150)continue;
+          x.beginPath();x.moveTo(gx-5,gy);x.lineTo(gx+5,gy);x.moveTo(gx,gy-5);x.lineTo(gx,gy+5);x.stroke();
+        }
+      }
+      x.restore();
+      // 3 stationary bright yellow peripheral dots
+      x.fillStyle='#ffe600';
+      for(var k=0;k<3;k++){
+        var a=k*(Math.PI*2/3)-Math.PI/2;
+        x.beginPath();x.arc(cx+Math.cos(a)*85,cy+Math.sin(a)*85,5.5,0,6.284);x.fill();
+      }
+      // Blinking green fixation dot at center
+      if(Math.floor(performance.now()/220)%2===0){
+        x.fillStyle='#2ecc71';x.beginPath();x.arc(cx,cy,4.5,0,6.284);x.fill();
+      }
+      angle+=0.018*state.mibSpeed;
+      animId=requestAnimationFrame(step);
+    }
+    animId=requestAnimationFrame(step);
+
+    side.innerHTML='<h2>运动诱发盲 (MIB)</h2><div class="big">黄点会消失</div>'+
+      '<div style="margin-top:10px"><label style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:5px"><span>旋转速度</span><span>'+state.mibSpeed.toFixed(1)+'×</span></label>'+
+      '<input type="range" id="mbRange" min="0.4" max="2.5" step="0.1" value="'+state.mibSpeed+'" style="width:100%"></div>'+
+      '<div class="verdict"><b>请死死盯住正中间闪烁的绿点 5–10 秒，不要转动眼球！</b><br><br>你会惊奇地发现：周围 3 个静止的亮黄色圆点会接连“凭空消失”，眨眼或移开视线又立刻出现。<br><br>这是视觉系统把静止高对比刺激暂时当作“背景噪声”抑制的结果。</div>';
+    document.getElementById('mbRange').oninput=function(){state.mibSpeed=Number(this.value);renderMotion();};
+  }
+
+  function renderGrid(){
+    stage.innerHTML='<canvas id="hg" width="460" height="310"></canvas>';
+    var c=document.getElementById('hg'),x=c.getContext('2d');
+    var bg=state.gridDark?'#ffffff':'#11131c', fg=state.gridDark?'#11131c':'#ffffff';
+    x.fillStyle=bg;x.fillRect(0,0,460,310);
+    x.fillStyle=fg;
+    var size=44, gap=10, cols=8, rows=5;
+    var ox=(460-(cols*size+(cols-1)*gap))/2, oy=(310-(rows*size+(rows-1)*gap))/2;
+    for(var r=0;r<rows;r++)for(var col=0;col<cols;col++){
+      x.fillRect(ox+col*(size+gap),oy+r*(size+gap),size,size);
+    }
+
+    side.innerHTML='<h2>赫尔曼栅格错觉</h2><div class="big">幽灵灰点</div>'+
+      '<button class="act" id="hgToggle" style="width:100%;margin-top:10px">🌓 反转黑白配色</button>'+
+      '<div class="verdict">扫视白色通道的交叉路口，余光中会不断闪烁出不存在的<b>灰色小圆点</b>；但当你直接盯住某一个交叉口时，那个灰点立刻消失。<br><br>原理是视网膜神经节细胞的<b>侧抑制（Lateral Inhibition）</b>机制：交叉口四周白光多、抑制更强，因此显得更暗。</div>';
+    document.getElementById('hgToggle').onclick=function(){state.gridDark=!state.gridDark;renderGrid();};
   }
 
   var words=[['红','red'],['蓝','blue'],['绿','green'],['黄','yellow']];
   var colorMap={red:'#e74c3c',blue:'#3498db',green:'#2ecc71',yellow:'#f1c40f'};
-  var stroop={congruent:[0,0],incongruent:[0,0],total:0,start:0,current:null};
+  var stroop={congruent:[0,0,0],incongruent:[0,0,0],total:0,start:0,current:null};
+  function updateStroopSide(){
+    var c=stroop.congruent,i=stroop.incongruent;
+    var cAcc=c[1]?Math.round(c[0]/c[1]*100):0, iAcc=i[1]?Math.round(i[0]/i[1]*100):0;
+    var cMs=c[1]?Math.round(c[2]/c[1])+' ms':'—', iMs=i[1]?Math.round(i[2]/i[1])+' ms':'—';
+    side.innerHTML='<h2>Stroop 效应</h2>'+
+      '<div class="rows"><div class="row"><span>一致正确率 / 耗时</span><span>'+cAcc+'% · '+cMs+'</span></div>'+
+      '<div class="row"><span>冲突正确率 / 耗时</span><span>'+iAcc+'% · '+iMs+'</span></div>'+
+      '<div class="row"><span>总试次</span><span>'+stroop.total+'</span></div></div>'+
+      '<button class="act" id="stReset" style="width:100%;margin-top:10px">↺ 重置统计</button>'+
+      '<div class="verdict">当字义（如“红”）与墨水颜色（如蓝色）冲突时，说出墨色会变慢、错误率上升。<br><br>原因是<b>自动化阅读</b>抢先激活词义，前额叶皮层需要额外耗时抑制这一干扰。</div>'+
+      '<div class="note">题目交替出现一致 / 冲突条件，点击下方彩色按钮作答。</div>';
+    document.getElementById('stReset').onclick=function(){stroop={congruent:[0,0,0],incongruent:[0,0,0],total:0,start:0,current:null};renderStroop();};
+  }
   function newStroop(congruent){
     var i=Math.floor(Math.random()*words.length);
     var text=words[i][0], ink=congruent?words[i][1]:words[(i+1+Math.floor(Math.random()*3))%words.length][1];
     stroop.current={ink:ink,congruent:congruent};
     stage.innerHTML='<div style="text-align:center"><div class="stroop-word" id="w" style="color:'+colorMap[ink]+'">'+text+'</div>'+
-      '<div style="font-size:11px;color:var(--muted);margin-top:18px">请说出<strong>字的颜色</strong>，不要读字义</div>'+
+      '<div style="font-size:11px;color:var(--muted);margin-top:18px">请选出<strong>字的颜色</strong>，不要读字义</div>'+
       '<div class="buttons" style="max-width:360px;margin:0 auto">'+
       Object.keys(colorMap).map(function(k){return '<button class="act '+k+'" data-k="'+k+'">'+({red:'红',blue:'蓝',green:'绿',yellow:'黄'})[k]+'</button>';}).join('')+
       '</div><div style="margin-top:12px;font:11px ui-monospace,monospace;color:var(--muted)" id="fb"></div></div>';
@@ -279,51 +440,55 @@ header,.tabs,.panel{animation:pl-rise .55s cubic-bezier(.2,.8,.2,1) both}
       var ms=performance.now()-stroop.start;
       var ok=this.dataset.k===stroop.current.ink;
       var key=stroop.current.congruent?'congruent':'incongruent';
-      stroop[key][0]+=ok?1:0;stroop[key][1]+=1;stroop.total++;
+      stroop[key][0]+=ok?1:0;stroop[key][1]+=1;stroop[key][2]+=ms;stroop.total++;
+      updateStroopSide();
       document.getElementById('fb').textContent=(ok?'✓ 正确':'✗ 答错')+' · '+Math.round(ms)+' ms';
-      setTimeout(function(){newStroop(!stroop.current.congruent);},450);
+      setTimeout(function(){if(mode==='stroop')newStroop(!stroop.current.congruent);},420);
     };});
   }
   function renderStroop(){
     newStroop(true);
-    var c=stroop.congruent,i=stroop.incongruent;
-    var cAcc=c[1]?Math.round(c[0]/c[1]*100):0, iAcc=i[1]?Math.round(i[0]/i[1]*100):0;
-    side.innerHTML='<h2>Stroop 效应</h2>'+
-      '<div class="rows"><div class="row"><span>一致条件正确率</span><span>'+cAcc+'%</span></div>'+
-      '<div class="row"><span>冲突条件正确率</span><span>'+iAcc+'%</span></div>'+
-      '<div class="row"><span>总试次</span><span>'+stroop.total+'</span></div></div>'+
-      '<div class="verdict">当字义（如"红"）与墨水颜色（如蓝色）冲突时，说出墨色会变慢、错误率上升。<br><br>原因是<b>自动化阅读</b>：识字是高度练习化的自动过程，会抢先激活"红"的概念，而命名颜色需要受控注意来抑制这一干扰。<br><br>前额叶皮层负责这种抑制控制。</div>'+
-      '<div class="note">题目要求交替出现一致 / 冲突条件。点击彩色按钮作答。</div>';
+    updateStroopSide();
   }
 
   function renderMuller(){
-    stage.innerHTML='<canvas id="ml" width="440" height="300"></canvas>';
+    stage.innerHTML='<canvas id="ml" width="460" height="310"></canvas>';
     var c=document.getElementById('ml'),x=c.getContext('2d');
-    x.clearRect(0,0,440,300);
+    x.clearRect(0,0,460,310);
     x.strokeStyle='#ffd66b';x.lineWidth=3;
-    // Top: line with inward fins; Bottom: line with outward fins; equal length.
     function line(y,outward){
-      var x1=90,x2=350;
+      var x1=100,x2=360;
       x.beginPath();x.moveTo(x1,y);x.lineTo(x2,y);x.stroke();
-      x.beginPath();
-      if(outward){x.moveTo(x1,y);x.lineTo(x1-22,y-16);x.moveTo(x1,y);x.lineTo(x1-22,y+16);
-        x.moveTo(x2,y);x.lineTo(x2+22,y-16);x.moveTo(x2,y);x.lineTo(x2+22,y+16);}
-      else{x.moveTo(x1,y);x.lineTo(x1+22,y-16);x.moveTo(x1,y);x.lineTo(x1+22,y+16);
-        x.moveTo(x2,y);x.lineTo(x2-22,y-16);x.moveTo(x2,y);x.lineTo(x2-22,y+16);}
-      x.stroke();
+      if(!state.hideFins){
+        x.beginPath();
+        if(outward){x.moveTo(x1,y);x.lineTo(x1-24,y-17);x.moveTo(x1,y);x.lineTo(x1-24,y+17);
+          x.moveTo(x2,y);x.lineTo(x2+24,y-17);x.moveTo(x2,y);x.lineTo(x2+24,y+17);}
+        else{x.moveTo(x1,y);x.lineTo(x1+24,y-17);x.moveTo(x1,y);x.lineTo(x1+24,y+17);
+          x.moveTo(x2,y);x.lineTo(x2-24,y-17);x.moveTo(x2,y);x.lineTo(x2-24,y+17);}
+        x.stroke();
+      }
     }
-    line(110,false);line(210,true);
-    x.fillStyle='rgba(255,255,255,.45)';x.font='11px sans-serif';
-    x.fillText('两条横线长度完全相同：260 px',110,275);
+    line(105,false);line(205,true);
+    if(state.hideFins){
+      x.strokeStyle='rgba(255,91,124,0.55)';x.setLineDash([4,4]);x.lineWidth=1;
+      x.beginPath();x.moveTo(100,80);x.lineTo(100,235);x.moveTo(360,80);x.lineTo(360,235);x.stroke();
+      x.setLineDash([]);
+    }
+    x.fillStyle='rgba(255,255,255,.55)';x.font='11px sans-serif';
+    x.fillText('两条横线长度完全相同：260 px',120,278);
     side.innerHTML='<h2>缪勒-莱尔错觉</h2><div class="big">260 = 260</div>'+
-      '<div class="verdict">上下两条线段<b>完全等长</b>，但箭头向内的那条看起来更短，箭头向外的看起来更长。<br><br>主流解释是<b>深度线索误用</b>：箭头向内的图形被无意识地解读为"远离观察者的房间内角"，箭头向外的被解读为"靠近观察者的外角"。在 size–distance 恒常性下，大脑按"距离更远则实际更长"进行补偿，导致感知长度不同。<br><br>跨文化研究发现，生活在"直角建筑环境"中的人更容易受此错觉影响。</div>'+
-      '<div class="note">用尺子量一下 —— 数字不会骗人，但你的视觉会。</div>';
+      '<button class="act" id="mlToggle" style="width:100%;margin-top:10px;background:'+(state.hideFins?'var(--red)':'rgba(255,255,255,.08)')+'">'+(state.hideFins?'👁️ 显示箭头':'🔍 隐藏箭头 + 对齐线验证')+'</button>'+
+      '<div class="verdict">上下两条线段<b>完全等长（260 px）</b>，但箭头向内的看起来更短，向外的更长。<br><br>大脑把箭头误读为三维房间内角/外角的深度线索，从而对“更远”的线条做了放大补偿。</div>'+
+      '<div class="note">点击「隐藏箭头」即可直接用垂直对齐虚线验证等长。</div>';
+    document.getElementById('mlToggle').onclick=function(){state.hideFins=!state.hideFins;renderMuller();};
   }
 
   document.querySelectorAll('.tabs button').forEach(function(b){b.onclick=function(){setMode(b.dataset.mode);};});
   render();
 })();
 </script>
+
+
 
 
 

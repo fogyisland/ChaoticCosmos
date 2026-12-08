@@ -21,7 +21,13 @@
   .tabs button.active{background:var(--red);color:#fff}
   main{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:8px}
   .panel{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:13px;overflow-y:auto}
-  .stage{position:relative}
+  .stage{position:relative;display:flex;flex-direction:column}
+  .subhead{font-size:11px;color:var(--muted)}
+  .presets{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+  .preset{padding:6px 10px;border-radius:9px;border:1px solid var(--border);background:rgba(255,255,255,.05);color:var(--text);font-size:11px;font-weight:600;cursor:pointer;transition:.18s}
+  .preset:hover{background:rgba(255,255,255,.11);border-color:rgba(255,255,255,.25)}
+  .preset.on{background:rgba(255,91,124,.18);border-color:var(--pink);color:#fff}
+  #stageContent{display:flex;flex-direction:column;height:100%}
   .panel h2{margin:0 0 10px;font-size:10px;letter-spacing:.12em;color:var(--muted);font-weight:600}
   .ctrl{margin-top:11px}.ctrl:first-of-type{margin-top:0}
   .ctrl label{display:flex;justify-content:space-between;font-size:11px;margin-bottom:5px;color:rgba(231,231,234,.82)}
@@ -41,12 +47,14 @@
   .verdict.good{border-color:rgba(127,229,160,.4);background:rgba(127,229,160,.08);color:var(--green)}
   .verdict.warn{border-color:rgba(255,214,107,.4);background:rgba(255,214,107,.08);color:var(--amber)}
   .verdict.bad{border-color:rgba(255,91,124,.4);background:rgba(255,91,124,.08);color:var(--pink)}
-  #chart{display:block;width:100%;height:230px;border-radius:10px;background:rgba(0,0,0,.22)}
+  #chart{display:block;width:100%;flex:1 1 auto;min-height:240px;border-radius:10px;background:rgba(0,0,0,.25)}
   .note{font:10px/1.7 ui-monospace,Menlo,monospace;color:var(--muted);margin-top:10px}
   .chip{padding:7px 10px;border-radius:999px;border:1px solid var(--border);background:rgba(255,255,255,.05);
     color:var(--text);font-size:11px;font-weight:600;cursor:pointer}
   .chip.on{background:rgba(255,91,124,.18);color:#fff;border-color:var(--pink)}
   @media(max-width:767px){.app{padding:6px;gap:6px}main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(220px,1fr) auto}}
+
+
 
 
 
@@ -224,11 +232,16 @@ header,.tabs,.panel{animation:pl-rise .55s cubic-bezier(.2,.8,.2,1) both}
 <body>
 <div class="app">
   <header>
-    <div class="title"><span class="dot"></span><span>🍳 科学厨房</span></div>
-    <div class="tabs">
-      <button data-mode="coffee" class="active">手冲萃取</button>
-      <button data-mode="heat">熟度热传导</button>
-      <button data-mode="gi">GI / 热量</button>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <div class="title"><span class="dot"></span><span>🍳 科学厨房</span></div>
+      <div class="subhead">5 大实用厨房计算器：手冲萃取 · 熟度计算 · 升糖曲线 · 黄金调味比 · 烘焙发酵换算</div>
+    </div>
+    <div class="tabs" style="flex-wrap:wrap">
+      <button data-mode="coffee" class="active">☕ 手冲咖啡</button>
+      <button data-mode="heat">🥩 熟度热传导</button>
+      <button data-mode="gi">🍚 血糖与 GI</button>
+      <button data-mode="season">🧂 调味比例</button>
+      <button data-mode="bake">🧁 烘焙发酵</button>
     </div>
   </header>
   <main>
@@ -248,7 +261,9 @@ header,.tabs,.panel{animation:pl-rise .55s cubic-bezier(.2,.8,.2,1) both}
   var P={
     coffee:{dose:15, ratio:15, temp:92, grind:0.5, tds:1.35},
     heat:{food:'egg', thick:45, start:20, target:70, env:100},
-    gi:{serving:100}
+    gi:{serving:100, cat:'全部'},
+    season:{preset:'brine', weight:500, saltPref:1.0, acidPref:1.0},
+    bake:{flour:300, water:204, yeast:1.0, roomTemp:26, fromInch:6, toInch:8}
   };
 
   function ctl(label,key,min,max,step,unit){
@@ -260,88 +275,178 @@ header,.tabs,.panel{animation:pl-rise .55s cubic-bezier(.2,.8,.2,1) both}
     keys.forEach(function(k){
       var inp=document.getElementById('inp_'+k), out=document.getElementById('out_'+k);
       if(!inp)return;
-      inp.oninput=function(){ P[mode][k]=Number(inp.value); out.textContent=inp.value; render(); };
+      inp.oninput=function(){ P[mode][k]=Number(inp.value); if(out)out.textContent=inp.value; render(); };
     });
   }
 
   function render(){
     if(mode==='coffee')renderCoffee();
     else if(mode==='heat')renderHeat();
-    else renderGi();
+    else if(mode==='gi')renderGi();
+    else if(mode==='season')renderSeason();
+    else renderBake();
   }
+
+  var COFFEE_PRESETS=[
+    {id:'bal',label:'⚖️ 经典均衡 (1:15)',dose:15,ratio:15,temp:92,grind:0.5,tds:1.35},
+    {id:'light',label:'🍋 浅烘花果香',dose:15,ratio:16,temp:94,grind:0.45,tds:1.28},
+    {id:'dark',label:'🍫 深烘醇厚低苦',dose:18,ratio:13.5,temp:87,grind:0.65,tds:1.45},
+    {id:'iced',label:'🧊 日式冰手冲',dose:20,ratio:10,temp:93,grind:0.42,tds:1.55},
+    {id:'milk',label:'🥛 浓醇奶咖基底',dose:22,ratio:9,temp:91,grind:0.35,tds:1.75},
+    {id:'tea',label:'🫖 清甜茶感淡口',dose:14,ratio:17,temp:90,grind:0.58,tds:1.15}
+  ];
 
   function renderCoffee(){
     var p=P.coffee, water=p.dose*p.ratio;
-    // Simplified extraction model: yield depends on grind fineness and temp.
     var extraction=14+ p.grind*9 + (p.temp-90)*0.55 + (p.ratio-15)*0.18;
     extraction=Math.max(12,Math.min(26,extraction));
     var tds=water>0?extraction*p.dose/water*10:0;
     var strength=P.coffee.tds;
     var balance=Math.abs(tds-strength);
-    var verdict=balance<0.18?'good':balance<0.4?'warn':'bad';
-    var msg=balance<0.18?'萃取浓度接近你的目标 TDS，风味平衡。'
-      : balance<0.4?'浓度偏高或偏低，可通过调整研磨度或水粉比微调。'
-      : '浓度明显偏离目标。研磨过细/水温过高易苦涩，过粗/过低则清淡。';
-    stageEl.innerHTML='<h2>萃取模型示意</h2><canvas id="chart"></canvas>'+
-      '<div class="note">横轴：研磨度（细→粗） · 纵轴：萃取率 %<br>灰色带为 18–22% 的理想萃取区间。</div>';
+    var inGolden=extraction>=18 && extraction<=22;
+    var verdict=(inGolden && balance<0.2)?'good':(balance<0.4 && extraction>=16.5 && extraction<=23.5)?'warn':'bad';
+    var msg=verdict==='good'
+      ?'✅ 黄金萃取区间（18–22%），浓度接近目标，酸甜苦平衡。'
+      : extraction>22?'⚠️ 萃取率偏高（易苦涩发干）：建议调粗研磨、降低水温或减少粉水比。'
+      : extraction<18?'⚠️ 萃取不足（易尖酸寡淡）：建议调细研磨或提高水温至 92–94°C。'
+      : tds>strength?'⚡ 萃取率合适但偏浓：可适当加大水粉比（1:16）。'
+      : '⚡ 萃取率合适但偏淡：可适当减小水粉比（1:14）。';
+
+    var bloom=Math.round(p.dose*2), pour2=Math.round(water*0.6), pour3=Math.round(water);
+    stageEl.innerHTML='<h2>手冲萃取风味曲线 · 选个冲煮风格或拖右侧滑块</h2>'+
+      '<div class="presets">'+COFFEE_PRESETS.map(function(pr){
+        var on=Math.abs(p.dose-pr.dose)<0.1&&Math.abs(p.ratio-pr.ratio)<0.1&&Math.abs(p.temp-pr.temp)<0.5;
+        return '<button class="preset'+(on?' on':'')+'" data-cp="'+pr.id+'">'+pr.label+'</button>';
+      }).join('')+'</div>'+
+      '<canvas id="chart"></canvas>'+
+      '<div class="note"><b>推荐三段式注水节奏（总水量 '+pour3+'g）：</b>① 0:00 闷蒸注水 '+bloom+'g（静置30s） → ② 0:30 中心绕圈注至 '+pour2+'g → ③ 1:15 收水注满至 '+pour3+'g（约 2:15 滴滤完成）。</div>';
+
+    document.querySelectorAll('[data-cp]').forEach(function(b){
+      b.onclick=function(){
+        var pr=COFFEE_PRESETS.find(function(x){return x.id===b.dataset.cp;});
+        if(!pr)return;
+        P.coffee={dose:pr.dose,ratio:pr.ratio,temp:pr.temp,grind:pr.grind,tds:pr.tds};
+        render();
+      };
+    });
+
     sideEl.innerHTML=
       '<div class="big">'+extraction.toFixed(1)+'<small>% 萃取率</small></div>'+
       '<div class="rows">'+
-      '<div class="row"><span>粉量</span><span>'+p.dose+' g</span></div>'+
-      '<div class="row"><span>水量</span><span>'+water.toFixed(0)+' g</span></div>'+
+      '<div class="row"><span>咖啡粉量</span><span>'+p.dose+' g</span></div>'+
+      '<div class="row"><span>注入水量</span><span>'+water.toFixed(0)+' g</span></div>'+
       '<div class="row"><span>水粉比</span><span>1:'+p.ratio+'</span></div>'+
-      '<div class="row"><span>估算 TDS</span><span>'+tds.toFixed(2)+'%</span></div>'+
-      '<div class="row"><span>目标 TDS</span><span>'+strength.toFixed(2)+'%</span></div>'+
-      '</div>'+ctl('粉量 (g)','dose',8,40,1)+ctl('水粉比 1:','ratio',10,20,0.5)+
-      ctl('水温 (°C)','temp',80,100,1)+ctl('研磨度（细→粗）','grind',0,1,0.05)+
-      ctl('目标 TDS (%)','tds',0.8,2.0,0.05)+
+      '<div class="row"><span>估算浓度 TDS</span><span>'+tds.toFixed(2)+'%</span></div>'+
+      '<div class="row"><span>目标浓度</span><span>'+strength.toFixed(2)+'%</span></div>'+
+      '</div>'+ctl('粉量 (g)','dose',8,40,1,' g')+ctl('水粉比 1:','ratio',10,20,0.5,'')+
+      ctl('水温 (°C)','temp',80,100,1,'°C')+ctl('研磨度（0细 → 1粗）','grind',0,1,0.05,'')+
+      ctl('目标浓度 TDS (%)','tds',0.8,2.0,0.05,'%')+
       '<div class="verdict '+verdict+'">'+msg+'</div>';
     bind(['dose','ratio','temp','grind','tds']);
-    drawCoffeeChart(extraction);
+    drawCoffeeChart(extraction,tds);
   }
 
-  function drawCoffeeChart(current){
+  function drawCoffeeChart(current,tds){
     var c=document.getElementById('chart'); if(!c)return;
     var dpr=Math.min(window.devicePixelRatio||1,2), r=c.getBoundingClientRect();
     c.width=r.width*dpr;c.height=r.height*dpr;
     var x=c.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);
-    var w=r.width,h=r.height;x.clearRect(0,0,w,h);
-    x.fillStyle='rgba(127,229,160,.08)';x.fillRect(0,h*0.25,w,h*0.2);
-    x.strokeStyle='rgba(127,229,160,.45)';x.setLineDash([4,4]);x.beginPath();
-    x.moveTo(0,h*0.25);x.lineTo(w,h*0.25);x.moveTo(0,h*0.45);x.lineTo(w,h*0.45);x.stroke();x.setLineDash([]);
+    var w=r.width,h=r.height,padL=38,padR=14,padT=16,padB=24,gw=w-padL-padR,gh=h-padT-padB;
+    x.clearRect(0,0,w,h);
+    var toY=function(e){return padT+gh-(e-12)/(26-12)*gh;};
+
+    // Zones: Over (>22%), Golden (18-22%), Under (<18%)
+    x.fillStyle='rgba(255,91,124,.07)';x.fillRect(padL,padT,gw,toY(22)-padT);
+    x.fillStyle='rgba(127,229,160,.11)';x.fillRect(padL,toY(22),gw,toY(18)-toY(22));
+    x.fillStyle='rgba(93,173,226,.07)';x.fillRect(padL,toY(18),gw,padT+gh-toY(18));
+
+    x.font='10px ui-monospace,Menlo,monospace';
+    [14,18,22,25].forEach(function(v){
+      var y=toY(v);
+      x.strokeStyle=(v===18||v===22)?'rgba(127,229,160,.45)':'rgba(255,255,255,.08)';
+      x.setLineDash((v===18||v===22)?[4,4]:[]);
+      x.beginPath();x.moveTo(padL,y);x.lineTo(padL+gw,y);x.stroke();
+      x.fillStyle='rgba(255,255,255,.45)';x.fillText(v+'%',4,y+3);
+    });
+    x.setLineDash([]);
+    x.fillStyle='rgba(255,130,155,.75)';x.fillText('过萃（偏苦涩）',padL+8,padT+14);
+    x.fillStyle='rgba(127,229,160,.9)';x.fillText('★ 黄金萃取带 18–22%',padL+8,(toY(22)+toY(18))/2+3);
+    x.fillStyle='rgba(125,195,245,.75)';x.fillText('欠萃（偏酸淡）',padL+8,padT+gh-8);
+
     x.beginPath();
     for(var i=0;i<=100;i++){
-      var g=i/100, e=14+g*9+(P.coffee.temp-90)*0.55;
-      var px=i/100*w, py=h-(e-10)/20*h;
+      var g=i/100, e=Math.max(12,Math.min(26,14+g*9+(P.coffee.temp-90)*0.55+(P.coffee.ratio-15)*0.18));
+      var px=padL+g*gw, py=toY(e);
       if(i===0)x.moveTo(px,py);else x.lineTo(px,py);
     }
-    x.strokeStyle='#ff5b7c';x.lineWidth=2;x.stroke();
-    var cx=P.coffee.grind*w, cy=h-(current-10)/20*h;
+    x.strokeStyle='#ff5b7c';x.lineWidth=2.5;x.stroke();
+
+    var cx=padL+P.coffee.grind*gw, cy=toY(current);
+    x.fillStyle='rgba(255,255,255,.22)';x.beginPath();x.arc(cx,cy,11,0,6.284);x.fill();
     x.fillStyle='#fff';x.beginPath();x.arc(cx,cy,5,0,6.284);x.fill();
+    x.fillStyle='#fff';x.font='600 10px -apple-system,sans-serif';
+    var label='当前 '+current.toFixed(1)+'% · TDS '+tds.toFixed(2)+'%';
+    x.fillText(label, cx+gw*0.2>padL+gw?cx-120:cx+10, cy-10<padT+12?cy+16:cy-10);
+    x.fillStyle='rgba(255,255,255,.45)';x.font='10px -apple-system,sans-serif';
+    x.fillText('极细研磨',padL,h-6);
+    x.fillText('中细',padL+gw*0.46,h-6);
+    x.fillText('极粗研磨',padL+gw-44,h-6);
   }
 
-  var FOODS={egg:{name:'鸡蛋',k:0.09,ideal:70},steak:{name:'牛排',k:0.045,ideal:60},chicken:{name:'鸡胸',k:0.055,ideal:72}};
+  var FOODS={
+    egg:{name:'🥚 鸡蛋',k:0.09,ideal:70},
+    steak:{name:'🥩 牛排',k:0.045,ideal:60},
+    chicken:{name:'🍗 鸡胸肉',k:0.055,ideal:72},
+    salmon:{name:'🐟 三文鱼',k:0.072,ideal:52},
+    shrimp:{name:'🦐 大虾',k:0.12,ideal:62},
+    potato:{name:'🥔 整颗土豆',k:0.032,ideal:92},
+    sweetp:{name:'🍠 烤红薯',k:0.028,ideal:94}
+  };
+  var HEAT_PRESETS=[
+    {id:'onsen',label:'🥚 温泉蛋 (63°C)',food:'egg',thick:45,start:6,target:63,env:68},
+    {id:'softegg',label:'🥚 溏心蛋 (68°C)',food:'egg',thick:45,start:6,target:68,env:100},
+    {id:'hardegg',label:'🥚 全熟水煮蛋 (75°C)',food:'egg',thick:45,start:6,target:75,env:100},
+    {id:'raresteak',label:'🥩 三分熟牛排 (52°C)',food:'steak',thick:26,start:18,target:52,env:185},
+    {id:'medsteak',label:'🥩 五分熟牛排 (58°C)',food:'steak',thick:28,start:18,target:58,env:180},
+    {id:'salmon',label:'🐟 嫩煎三文鱼 (52°C)',food:'salmon',thick:24,start:10,target:52,env:160},
+    {id:'juicychick',label:'🍗 多汁鸡胸 (68°C)',food:'chicken',thick:30,start:10,target:68,env:140}
+  ];
   function renderHeat(){
     var p=P.heat, f=FOODS[p.food];
-    // Lumped-capacitance: T(t)=Tenv-(Tenv-Tstart)*exp(-k*t) with k scaled by thickness.
     var k=f.k*(45/Math.max(5,p.thick));
     var t=-Math.log(Math.max(1e-6,(p.env-p.target)/(p.env-p.start)))/k;
     t=Math.max(0,Math.min(240,t));
-    var doneness=p.target>=f.ideal+4?'过熟':p.target>=f.ideal-4?'理想':'偏生';
-    var cls=doneness==='理想'?'good':doneness==='过熟'?'warn':'bad';
-    stageEl.innerHTML='<h2>中心温度随时间（集总热容近似）</h2><canvas id="chart"></canvas>'+
-      '<div class="note">模型忽略相变与形状差异，仅用于直觉理解：厚度翻倍，加热时间近似翻倍。</div>';
-    sideEl.innerHTML='<div class="big">'+t.toFixed(1)+'<small>分钟</small></div>'+
+    var doneness=p.target>=f.ideal+4?'偏老 / 全熟':p.target>=f.ideal-5?'鲜嫩理想':'偏生 / 溏心';
+    var cls=doneness==='鲜嫩理想'?'good':doneness==='偏老 / 全熟'?'warn':'bad';
+
+    stageEl.innerHTML='<h2>食材中心升温曲线 · 算清几分钟出锅最嫩</h2>'+
+      '<div class="presets">'+HEAT_PRESETS.map(function(pr){
+        var on=p.food===pr.food&&p.thick===pr.thick&&p.target===pr.target&&p.env===pr.env;
+        return '<button class="preset'+(on?' on':'')+'" data-hp="'+pr.id+'">'+pr.label+'</button>';
+      }).join('')+'</div>'+
+      '<canvas id="chart"></canvas>'+
+      '<div class="note">怎么看图：蓝线是食材中心随时间的升温曲线，黄色虚线是你设定的目标熟度温度，交点即所需烹饪分钟数。</div>';
+
+    document.querySelectorAll('[data-hp]').forEach(function(b){
+      b.onclick=function(){
+        var pr=HEAT_PRESETS.find(function(x){return x.id===b.dataset.hp;});
+        if(!pr)return;
+        P.heat={food:pr.food,thick:pr.thick,start:pr.start,target:pr.target,env:pr.env};
+        render();
+      };
+    });
+
+    sideEl.innerHTML='<div class="big">'+t.toFixed(1)+'<small>分钟出锅</small></div>'+
       '<div class="rows"><div class="row"><span>食材</span><span>'+f.name+'</span></div>'+
-      '<div class="row"><span>厚度</span><span>'+p.thick+' mm</span></div>'+
+      '<div class="row"><span>厚度 / 直径</span><span>'+p.thick+' mm</span></div>'+
       '<div class="row"><span>目标中心温度</span><span>'+p.target+' °C</span></div>'+
-      '<div class="row"><span>加热介质</span><span>'+p.env+' °C</span></div></div>'+
+      '<div class="row"><span>锅内 / 水浴温度</span><span>'+p.env+' °C</span></div></div>'+
       '<div class="ctrl"><label>食材</label><select id="inp_food">'+
       Object.keys(FOODS).map(function(k2){return '<option value="'+k2+'"'+(p.food===k2?' selected':'')+'>'+FOODS[k2].name+'</option>';}).join('')+
       '</select></div>'+
-      ctl('厚度 (mm)','thick',5,120,1)+ctl('初温 (°C)','start',0,30,1)+
-      ctl('目标中心温 (°C)','target',45,90,1)+ctl('介质温度 (°C)','env',60,220,5)+
-      '<div class="verdict '+cls+'">预计 '+doneness+'（'+f.name+' 理想中心温约 '+f.ideal+'°C）</div>';
+      ctl('食材厚度 (mm)','thick',5,120,1,' mm')+ctl('下锅初温 (°C)','start',0,30,1,'°C')+
+      ctl('目标中心温 (°C)','target',45,90,1,'°C')+ctl('加热温度 (°C)','env',60,220,5,'°C')+
+      '<div class="verdict '+cls+'">熟度判断：<b>'+doneness+'</b>（'+f.name+' 鲜嫩推荐约 '+f.ideal+'°C）</div>';
     document.getElementById('inp_food').onchange=function(){P.heat.food=this.value;render();};
     bind(['thick','start','target','env']);
     drawHeatChart(k,t);
@@ -352,36 +457,77 @@ header,.tabs,.panel{animation:pl-rise .55s cubic-bezier(.2,.8,.2,1) both}
     var dpr=Math.min(window.devicePixelRatio||1,2),r=c.getBoundingClientRect();
     c.width=r.width*dpr;c.height=r.height*dpr;
     var x=c.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);
-    var w=r.width,h=r.height;x.clearRect(0,0,w,h);
-    var p=P.heat,maxT=Math.max(p.env,p.start+10);
-    var toY=function(T){return h-8-(T-p.start)/(maxT-p.start)*(h-20);};
-    x.strokeStyle='rgba(255,214,107,.5)';x.setLineDash([4,4]);x.beginPath();
-    x.moveTo(0,toY(p.target));x.lineTo(w,toY(p.target));x.stroke();x.setLineDash([]);
+    var w=r.width,h=r.height,padL=42,padR=16,padT=18,padB=24,gw=w-padL-padR,gh=h-padT-padB;
+    x.clearRect(0,0,w,h);
+    var p=P.heat,maxT=Math.max(p.env,p.start+10),maxTime=Math.max(total*1.25,8);
+    var toY=function(T){return padT+gh-(T-p.start)/(maxT-p.start)*gh;};
+    var toX=function(tm){return padL+(tm/maxTime)*gw;};
+
+    x.font='10px ui-monospace,Menlo,monospace';
+    [p.start,p.target,p.env].forEach(function(tv,idx){
+      var y=toY(tv);
+      x.strokeStyle=idx===1?'rgba(255,214,107,.65)':'rgba(255,255,255,.08)';
+      x.setLineDash(idx===1?[4,4]:[]);
+      x.beginPath();x.moveTo(padL,y);x.lineTo(padL+gw,y);x.stroke();
+      x.fillStyle=idx===1?'#ffd66b':'rgba(255,255,255,.45)';
+      x.fillText(tv+'°C',4,y+3);
+    });
+    x.setLineDash([]);
+
     x.beginPath();
     for(var i=0;i<=200;i++){
-      var tm=i/200*Math.max(total*1.2,5);
+      var tm=i/200*maxTime;
       var T=p.env-(p.env-p.start)*Math.exp(-k*tm);
-      var px=i/200*w;if(i===0)x.moveTo(px,toY(T));else x.lineTo(px,toY(T));
+      var px=toX(tm);if(i===0)x.moveTo(px,toY(T));else x.lineTo(px,toY(T));
     }
-    x.strokeStyle='#5dade2';x.lineWidth=2;x.stroke();
+    x.strokeStyle='#5dade2';x.lineWidth=2.5;x.stroke();
+
+    var ix=toX(total), iy=toY(p.target);
+    x.strokeStyle='rgba(255,214,107,.35)';x.setLineDash([2,3]);
+    x.beginPath();x.moveTo(ix,iy);x.lineTo(ix,padT+gh);x.stroke();x.setLineDash([]);
+    x.fillStyle='#ffd66b';x.beginPath();x.arc(ix,iy,5,0,6.284);x.fill();
+    x.font='600 10px -apple-system,sans-serif';
+    x.fillText('出锅 '+total.toFixed(1)+' 分钟', ix+8>padL+gw-75?ix-88:ix+8, iy-8);
+
+    x.fillStyle='rgba(255,255,255,.45)';x.font='10px ui-monospace,monospace';
+    x.fillText('0分',padL,h-6);
+    x.fillText(Math.round(maxTime*0.5)+'分',padL+gw*0.48,h-6);
+    x.fillText(Math.round(maxTime)+'分',padL+gw-28,h-6);
   }
 
   var FOOD_GI=[
-    {n:'白米饭',gi:83,kcal:130},{n:'全麦面包',gi:51,kcal:247},{n:'燕麦粥',gi:55,kcal:71},
-    {n:'白粥',gi:88,kcal:46},{n:'糙米',gi:68,kcal:111},{n:'红薯',gi:61,kcal:86},
-    {n:'土豆',gi:78,kcal:77},{n:'苹果',gi:36,kcal:52},{n:'蓝莓',gi:53,kcal:57},
-    {n:'牛奶',gi:31,kcal:61},{n:'鸡蛋',gi:0,kcal:143},{n:'鸡胸肉',gi:0,kcal:165},
-    {n:' broccoli 西兰花',gi:15,kcal:34},{n:'可乐',gi:63,kcal:43},{n:'巧克力',gi:49,kcal:546}
+    {n:'🍚 白米饭',gi:83,kcal:130,cat:'主食'},{n:'🍞 全麦面包',gi:51,kcal:247,cat:'主食'},{n:'🥣 燕麦粥',gi:55,kcal:71,cat:'主食'},
+    {n:'🥣 白粥',gi:88,kcal:46,cat:'主食'},{n:'🌾 糙米',gi:68,kcal:111,cat:'主食'},{n:'🍝 意大利面',gi:49,kcal:158,cat:'主食'},
+    {n:'🍜 荞麦面',gi:59,kcal:135,cat:'主食'},{n:'🌽 甜玉米',gi:55,kcal:86,cat:'主食'},{n:'🍠 红薯',gi:61,kcal:86,cat:'主食'},
+    {n:'🥔 土豆',gi:78,kcal:77,cat:'主食'},{n:'🍝 魔芋面',gi:12,kcal:14,cat:'主食'},
+    {n:'🍎 苹果',gi:36,kcal:52,cat:'蔬果'},{n:'🫐 蓝莓',gi:53,kcal:57,cat:'蔬果'},{n:'🍉 西瓜',gi:72,kcal:30,cat:'蔬果'},
+    {n:'🍌 香蕉',gi:52,kcal:89,cat:'蔬果'},{n:'🍓 草莓',gi:40,kcal:32,cat:'蔬果'},{n:'🥑 牛油果',gi:15,kcal:160,cat:'蔬果'},
+    {n:'🥦 西兰花',gi:15,kcal:34,cat:'蔬果'},
+    {n:'🥛 牛奶',gi:31,kcal:61,cat:'蛋白饮品'},{n:'🫘 无糖豆浆',gi:28,kcal:33,cat:'蛋白饮品'},{n:'🥣 无糖酸奶',gi:35,kcal:62,cat:'蛋白饮品'},
+    {n:'🥚 鸡蛋',gi:0,kcal:143,cat:'蛋白饮品'},{n:'🍗 鸡胸肉',gi:0,kcal:165,cat:'蛋白饮品'},
+    {n:'🥤 可乐',gi:63,kcal:43,cat:'零食饮品'},{n:'🧋 珍珠奶茶',gi:76,kcal:95,cat:'零食饮品'},{n:'🍟 薯片',gi:60,kcal:536,cat:'零食饮品'},
+    {n:'🍫 黑巧克力',gi:25,kcal:546,cat:'零食饮品'},{n:'🥜 混合坚果',gi:15,kcal:607,cat:'零食饮品'}
   ];
-  var giAnim=null,giSelected=2;
+  var giAnim=null,giSelected=0;
   function renderGi(){
-    stageEl.innerHTML='<h2>血糖过山车 · 选食物看曲线</h2>'+
-      '<canvas id="giChart" style="width:100%;flex:1;min-height:200px;border-radius:10px;background:rgba(0,0,0,.22)"></canvas>'+
-      '<div class="chips" id="foodChips" style="display:flex;flex-wrap:wrap;gap:5px;margin-top:10px"></div>'+
-      '<div class="note">点击食物，观察餐后 2 小时血糖曲线。GI 越高、份量越大，峰值越高越急。</div>';
-    document.getElementById('foodChips').innerHTML=FOOD_GI.map(function(f,i){
+    var cats=['全部','主食','蔬果','蛋白饮品','零食饮品'];
+    var filtered=FOOD_GI.map(function(f,idx){return {f:f,idx:idx};}).filter(function(item){
+      return P.gi.cat==='全部'||item.f.cat===P.gi.cat;
+    });
+    stageEl.innerHTML='<h2>餐后 2 小时血糖曲线 · 28 种常见食物一键对比</h2>'+
+      '<div class="presets">'+cats.map(function(c){
+        return '<button class="preset'+(P.gi.cat===c?' on':'')+'" data-cat="'+c+'">'+c+'</button>';
+      }).join('')+'</div>'+
+      '<canvas id="giChart" style="width:100%;flex:1;min-height:190px;border-radius:10px;background:rgba(0,0,0,.22)"></canvas>'+
+      '<div class="chips" id="foodChips" style="display:flex;flex-wrap:wrap;gap:5px;margin-top:10px;max-height:120px;overflow-y:auto"></div>'+
+      '<div class="note">怎么看图：绿色带为健康餐后血糖区间（≤7.8 mmol/L），白色虚线为 100g 白米饭参考；低GI(≤55)绿框 · 中GI(56–70)黄框 · 高GI(>70)红框。</div>';
+    document.querySelectorAll('[data-cat]').forEach(function(b){
+      b.onclick=function(){P.gi.cat=b.dataset.cat;renderGi();};
+    });
+    document.getElementById('foodChips').innerHTML=filtered.map(function(item){
+      var f=item.f, i=item.idx;
       var col=f.gi>70?'var(--pink)':f.gi>55?'var(--amber)':'var(--green)';
-      return '<div class="chip'+(i===giSelected?' on':'')+'" data-gi="'+i+'" style="border-color:'+col+'">'+f.n+'</div>';
+      return '<div class="chip'+(i===giSelected?' on':'')+'" data-gi="'+i+'" style="border-color:'+col+'">'+f.n+' <small style="opacity:.65">GI '+f.gi+'</small></div>';
     }).join('');
     document.querySelectorAll('[data-gi]').forEach(function(el){
       el.onclick=function(){giSelected=Number(this.dataset.gi);
@@ -472,6 +618,153 @@ header,.tabs,.panel{animation:pl-rise .55s cubic-bezier(.2,.8,.2,1) both}
       :'低 GI 食物：升糖平缓、饱腹感强，适合控糖与体重管理。';
   }
 
+  var SEASON_PRESETS={
+    brine:{name:'🥩 嫩肉盐水 (5% 盐水腌制)',unit:'每 500g 鸡胸/猪排',tip:'5% 盐水可通过渗透压让肌肉纤维锁水，煎烤多汁不柴，腌制 30–60 分钟最佳。',
+      items:[{n:'清水',g:250,c:'#5dade2'},{n:'食盐',g:12.5,c:'#ffffff'},{n:'白糖',g:8,c:'#ffd66b'},{n:'黑胡椒/蒜片',g:5,c:'#a78bfa'}]},
+    sweetSour:{name:'🥒 万能糖醋汁 (1:2:3:4:5)',unit:'适合糖醋排骨/里脊',tip:'经典黄金比例：1 料酒 : 2 生抽 : 3 糖 : 4 醋 : 5 清水，酸甜开胃不腻。',
+      items:[{n:'料酒',g:15,c:'#aef0ff'},{n:'生抽',g:30,c:'#ff9f7f'},{n:'白糖',g:45,c:'#ffd66b'},{n:'米醋/陈醋',g:60,c:'#ff5b7c'},{n:'清水',g:75,c:'#5dade2'}]},
+    vinaigrette:{name:'🥗 油醋汁黄金乳化 (3:1)',unit:'适合生菜/鸡胸沙拉',tip:'3 份橄榄油配 1 份果醋，加少许第戎芥末酱帮助油水乳化挂壁。',
+      items:[{n:'特级初榨橄榄油',g:45,c:'#ffd66b'},{n:'黑醋/苹果醋',g:15,c:'#ff5b7c'},{n:'蜂蜜/枫糖',g:6,c:'#f5b041'},{n:'食盐',g:1.5,c:'#ffffff'}]},
+    coldNoodle:{name:'🍜 万能减脂凉拌汁',unit:'适合凉拌鸡丝/魔芋面',tip:'生抽提鲜、香醋解腻、少许代糖/白糖中和酸度，低卡够味。',
+      items:[{n:'生抽',g:30,c:'#ff9f7f'},{n:'香醋',g:20,c:'#ff5b7c'},{n:'蒜末小米辣',g:15,c:'#7fe5a0'},{n:'香油',g:6,c:'#ffd66b'},{n:'白糖',g:4,c:'#ffffff'}]},
+    dipping:{name:'🥟 经典饺子/火锅蘸料',unit:'个人万能蘸碟',tip:'醋略多于生抽更解腻，热油激香蒜末与辣椒面风味翻倍。',
+      items:[{n:'陈醋',g:24,c:'#ff5b7c'},{n:'生抽',g:14,c:'#ff9f7f'},{n:'辣椒油/香油',g:10,c:'#ff6b6b'},{n:'蒜泥香菜',g:8,c:'#7fe5a0'}]}
+  };
+
+  function renderSeason(){
+    var p=P.season, sp=SEASON_PRESETS[p.preset], scale=p.weight/500;
+    var scaled=sp.items.map(function(it){
+      var val=it.g*scale;
+      if(it.n.indexOf('盐')>=0||it.n.indexOf('生抽')>=0) val*=p.saltPref;
+      if(it.n.indexOf('醋')>=0) val*=p.acidPref;
+      return {n:it.n, g:val, c:it.c};
+    });
+    var totalG=scaled.reduce(function(s,x){return s+x.g;},0);
+
+    stageEl.innerHTML='<h2>厨房黄金调味比例 · 按食材克重自动换算</h2>'+
+      '<div class="presets">'+Object.keys(SEASON_PRESETS).map(function(k){
+        return '<button class="preset'+(p.preset===k?' on':'')+'" data-sp="'+k+'">'+SEASON_PRESETS[k].name.split(' ')[0]+' '+SEASON_PRESETS[k].name.split(' ')[1]+'</button>';
+      }).join('')+'</div>'+
+      '<canvas id="chart"></canvas>'+
+      '<div class="note"><b>科学原理：</b>'+sp.tip+'（换算参考：1 茶匙 ≈ 5g，1 汤匙 ≈ 15g）</div>';
+
+    document.querySelectorAll('[data-sp]').forEach(function(b){
+      b.onclick=function(){P.season.preset=b.dataset.sp;renderSeason();};
+    });
+
+    sideEl.innerHTML='<div class="big">'+totalG.toFixed(0)+'<small>g 料汁总重</small></div>'+
+      '<div class="rows">'+scaled.map(function(it){
+        var spoons=it.g>=12?(it.g/15).toFixed(1)+' 汤匙':(it.g/5).toFixed(1)+' 茶匙';
+        return '<div class="row"><span>'+it.n+'</span><span><b>'+it.g.toFixed(1)+' g</b> <small style="opacity:.6">('+spoons+')</small></span></div>';
+      }).join('')+'</div>'+
+      ctl('主料重量 (g)','weight',100,1500,50,' g')+
+      ctl('咸度偏好 (×)','saltPref',0.6,1.4,0.1,'×')+
+      ctl('酸度偏好 (×)','acidPref',0.6,1.4,0.1,'×')+
+      '<div class="verdict good">当前适用：'+sp.name+'（按 '+p.weight+'g 食材精准配比）</div>';
+    bind(['weight','saltPref','acidPref']);
+    drawSeasonChart(scaled, totalG);
+  }
+
+  function drawSeasonChart(items, total){
+    var c=document.getElementById('chart');if(!c)return;
+    var dpr=Math.min(window.devicePixelRatio||1,2),r=c.getBoundingClientRect();
+    c.width=r.width*dpr;c.height=r.height*dpr;
+    var x=c.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);
+    var w=r.width,h=r.height,padL=110,padR=60,padT=20,padB=16,gw=w-padL-padR,gh=h-padT-padB;
+    x.clearRect(0,0,w,h);
+    var rowH=gh/Math.max(1,items.length), maxG=Math.max.apply(null,items.map(function(it){return it.g;}))||1;
+    items.forEach(function(it,i){
+      var y=padT+i*rowH+rowH*0.22, bh=Math.min(24,rowH*0.56);
+      var bw=Math.max(4,(it.g/maxG)*gw);
+      x.fillStyle='rgba(255,255,255,.85)';x.font='600 11px -apple-system,sans-serif';x.textAlign='right';
+      x.fillText(it.n,padL-10,y+bh*0.72);
+      x.fillStyle=it.c;x.fillRect(padL,y,bw,bh);
+      x.textAlign='left';x.fillStyle='rgba(255,255,255,.78)';x.font='600 10px ui-monospace,monospace';
+      x.fillText(it.g.toFixed(1)+'g ('+Math.round(it.g/total*100)+'%)',padL+bw+8,y+bh*0.72);
+    });
+  }
+
+  var BAKE_PRESETS=[
+    {id:'toast',label:'🍞 日式软吐司 (68%)',flour:300,water:204,yeast:1.0,roomTemp:26,fromInch:6,toInch:8},
+    {id:'ciabatta',label:'🥖 欧包恰巴塔 (78%)',flour:350,water:273,yeast:0.8,roomTemp:24,fromInch:6,toInch:8},
+    {id:'pizza',label:'🍕 意式披萨面团 (62%)',flour:400,water:248,yeast:0.6,roomTemp:25,fromInch:6,toInch:9},
+    {id:'bagel',label:'🥯 嚼劲贝果 (54%)',flour:300,water:162,yeast:1.0,roomTemp:26,fromInch:6,toInch:8}
+  ];
+
+  function renderBake(){
+    var p=P.bake, hydration=(p.water/Math.max(1,p.flour))*100;
+    var salt=p.flour*0.018, yeastG=p.flour*(p.yeast/100);
+    var fermHours=Math.max(0.5,Math.min(8, 1.3 * Math.pow(2,(26-p.roomTemp)/8) / Math.max(0.3,p.yeast)));
+    var moldRatio=(p.toInch*p.toInch)/(p.fromInch*p.fromInch);
+    var feel=hydration<58?'偏硬有嚼劲（适合贝果/饺子皮）':hydration<=70?'柔软光滑易揉出膜（吐司/餐包）':'极湿粘手免揉（欧包大孔洞大气孔）';
+    var cls=hydration<=72?'good':'warn';
+
+    stageEl.innerHTML='<h2>烘焙水合度与发酵预测 · 模具尺寸换算</h2>'+
+      '<div class="presets">'+BAKE_PRESETS.map(function(pr){
+        var on=p.flour===pr.flour&&p.water===pr.water;
+        return '<button class="preset'+(on?' on':'')+'" data-bp="'+pr.id+'">'+pr.label+'</button>';
+      }).join('')+'</div>'+
+      '<canvas id="chart"></canvas>'+
+      '<div class="note">怎么看图：展示当前室温（'+p.roomTemp+'°C）下面团发酵体积随时间的膨胀曲线，达到 2.0 倍体积即可结束一发。</div>';
+
+    document.querySelectorAll('[data-bp]').forEach(function(b){
+      b.onclick=function(){
+        var pr=BAKE_PRESETS.find(function(x){return x.id===b.dataset.bp;});
+        if(!pr)return;
+        P.bake={flour:pr.flour,water:pr.water,yeast:pr.yeast,roomTemp:pr.roomTemp,fromInch:pr.fromInch,toInch:pr.toInch};
+        renderBake();
+      };
+    });
+
+    sideEl.innerHTML='<div class="big">'+hydration.toFixed(0)+'<small>% 水合度</small></div>'+
+      '<div class="rows">'+
+      '<div class="row"><span>面团手感</span><span>'+feel.split('（')[0]+'</span></div>'+
+      '<div class="row"><span>预计一发时间</span><span>'+fermHours.toFixed(1)+' 小时</span></div>'+
+      '<div class="row"><span>建议干酵母</span><span>'+yeastG.toFixed(1)+' g</span></div>'+
+      '<div class="row"><span>建议食盐 (1.8%)</span><span>'+salt.toFixed(1)+' g</span></div>'+
+      '<div class="row"><span>'+p.fromInch+'寸 → '+p.toInch+'寸模具</span><span>配方 × <b>'+moldRatio.toFixed(2)+'</b></span></div>'+
+      '</div>'+
+      ctl('高筋面粉 (g)','flour',150,800,25,' g')+
+      ctl('液体/水量 (g)','water',80,650,10,' g')+
+      ctl('干酵母比例 (%)','yeast',0.3,2.0,0.1,'%')+
+      ctl('当前室温 (°C)','roomTemp',14,34,1,'°C')+
+      ctl('目标模具 (英寸)','toInch',4,12,1,'寸')+
+      '<div class="verdict '+cls+'">'+feel+'</div>';
+    bind(['flour','water','yeast','roomTemp','toInch']);
+    drawBakeChart(fermHours);
+  }
+
+  function drawBakeChart(fermHours){
+    var c=document.getElementById('chart');if(!c)return;
+    var dpr=Math.min(window.devicePixelRatio||1,2),r=c.getBoundingClientRect();
+    c.width=r.width*dpr;c.height=r.height*dpr;
+    var x=c.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);
+    var w=r.width,h=r.height,padL=42,padR=16,padT=18,padB=24,gw=w-padL-padR,gh=h-padT-padB;
+    x.clearRect(0,0,w,h);
+    var maxH=Math.max(fermHours*1.35,2.5);
+    var toX=function(hr){return padL+(hr/maxH)*gw;};
+    var toY=function(vol){return padT+gh-(vol-1)/(2.6-1)*gh;};
+
+    x.strokeStyle='rgba(127,229,160,.5)';x.setLineDash([4,4]);
+    x.beginPath();x.moveTo(padL,toY(2.0));x.lineTo(padL+gw,toY(2.0));x.stroke();x.setLineDash([]);
+    x.fillStyle='rgba(127,229,160,.85)';x.font='10px -apple-system,sans-serif';
+    x.fillText('2.0× 体积（一发完成标准）',padL+6,toY(2.0)-6);
+
+    x.beginPath();
+    for(var i=0;i<=120;i++){
+      var hr=i/120*maxH;
+      var vol=1+1.5/(1+Math.exp(-4.2*(hr/fermHours-0.65)));
+      var px=toX(hr),py=toY(vol);
+      if(i===0)x.moveTo(px,py);else x.lineTo(px,py);
+    }
+    x.strokeStyle='#ffd66b';x.lineWidth=2.5;x.stroke();
+    var ix=toX(fermHours), iy=toY(2.0);
+    x.fillStyle='#ffd66b';x.beginPath();x.arc(ix,iy,5,0,6.284);x.fill();
+    x.fillText('约 '+fermHours.toFixed(1)+'h',ix+8>padL+gw-55?ix-50:ix+8,iy+14);
+    x.fillStyle='rgba(255,255,255,.45)';x.font='10px ui-monospace,monospace';
+    x.fillText('0h',padL,h-6);x.fillText((maxH*0.5).toFixed(1)+'h',padL+gw*0.48,h-6);x.fillText(maxH.toFixed(1)+'h',padL+gw-28,h-6);
+  }
+
   function setMode(next){
     mode=next;
     document.querySelectorAll('.tabs button').forEach(function(b){b.classList.toggle('active',b.dataset.mode===mode);});
@@ -482,6 +775,8 @@ header,.tabs,.panel{animation:pl-rise .55s cubic-bezier(.2,.8,.2,1) both}
   render();
 })();
 </script>
+
+
 
 
 
